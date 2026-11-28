@@ -7,7 +7,7 @@ const { spawnSync } = require('child_process');
 
 const cliPath = path.resolve(__dirname, '../src/index.js');
 
-function runCli(config) {
+function runCli(config, args = ['run']) {
    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-test-'));
 
    fs.writeFileSync(
@@ -15,7 +15,7 @@ function runCli(config) {
       config
    );
 
-   const result = spawnSync(process.execPath, [cliPath, 'run'], {
+   const result = spawnSync(process.execPath, [cliPath, ...args], {
       cwd: directory,
       encoding: 'utf8'
    });
@@ -104,4 +104,60 @@ tasks:
    assert.match(result.stdout, /Skipped: 1/);
    assert.match(result.stderr, /Workflow failed/);
    assert.doesNotMatch(result.stdout, /Third task completed/);
+});
+
+test('displays the execution plan without running commands', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 2
+   defaultTimeout: 60000
+
+tasks:
+   first:
+      command: echo
+      args: ["First task completed"]
+
+   second:
+      command: echo
+      args: ["Second task completed"]
+
+   third:
+      command: echo
+      args: ["Third task completed"]
+      dependsOn: [first, second]
+`;
+
+   const result = runCli(config, ['run', '--dry-run']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Execution plan \(3 tasks\)/);
+   assert.match(result.stdout, /Group 1:/);
+   assert.match(result.stdout, /Group 2:/);
+   assert.match(result.stdout, /Dry run completed/);
+   assert.doesNotMatch(result.stdout, /Running task:/);
+   assert.doesNotMatch(result.stdout, /Running task:/);
+   assert.doesNotMatch(result.stdout, /Workflow summary:/);
+});
+
+test('does not execute commands during a dry run', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   first:
+      command: trun-nonexistent-command
+`;
+
+   const result = runCli(config, ['run', '--dry-run']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /trun-nonexistent-command/);
+   assert.match(result.stdout, /No commands were executed/);
+   assert.doesNotMatch(result.stderr, /Failed to start/);
 });

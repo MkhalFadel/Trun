@@ -1,8 +1,9 @@
 const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
 const { runWorkflow } = require('../core/workflowRunner');
+const { createExecutionPlan } = require('../core/workflowPlanner');
 
-async function runCommand() {
+async function runCommand(options = {}) {
    try {
       const configPath = findConfigFile();
 
@@ -17,6 +18,31 @@ async function runCommand() {
 
       if (taskNames.length === 0) {
          console.log('No tasks configured. Add tasks to your trun.yml file.');
+         return;
+      }
+
+      if (options.dryRun) {
+         const plan = createExecutionPlan(
+            config.tasks,
+            config.settings.maxParallel
+         );
+
+         console.log(`Execution plan (${taskNames.length} tasks):\n`);
+
+         for (let i = 0; i < plan.length; i++) {
+            console.log(`Group ${i + 1}:`);
+
+            for (const taskName of plan[i]) {
+               const task = config.tasks[taskName];
+               const command = [task.command, ...task.args].join(' ');
+
+               console.log(`  ${taskName}: ${command}`);
+            }
+
+            console.log();
+         }
+
+         console.log('Dry run completed. No commands were executed.');
          return;
       }
 

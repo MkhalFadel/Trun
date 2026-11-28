@@ -46,10 +46,10 @@ program
    .description('Delete a configured task.')
    .action(deleteCommand);
 
-   
 program
-.command('run')
-.description('Run all configured tasks.')
-.action(runCommand);
+   .command('run')
+   .description('Run all configured tasks.')
+   .option('--dry-run', 'Display the execution plan without running tasks.')
+   .action(runCommand);
 
 program.parse(process.argv);
