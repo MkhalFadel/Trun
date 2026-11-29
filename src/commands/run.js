@@ -2,6 +2,7 @@ const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
 const { runWorkflow } = require('../core/workflowRunner');
 const { createExecutionPlan } = require('../core/workflowPlanner');
+const { saveExecution } = require('../storage/historyStore');
 
 async function runCommand(options = {}) {
    try {
@@ -48,7 +49,33 @@ async function runCommand(options = {}) {
 
       console.log(`Starting workflow (${taskNames.length} tasks)...`);
 
+      const startedAt = new Date();
+      const startTime = Date.now();
+
       const result = await runWorkflow(config.tasks, config.settings);
+
+      const tasks = [
+         ...result.results.map(task => ({
+            name: task.taskName,
+            status: task.success ? 'success' : 'failed',
+            duration: task.duration ?? null,
+            attempts: task.attempts ?? 1,
+            ...(task.error ? { error: task.error } : {})
+         })),
+         ...result.skipped.map(taskName => ({
+            name: taskName,
+            status: 'skipped',
+            duration: 0,
+            attempts: 0
+         }))
+      ];
+
+      saveExecution({
+         startedAt: startedAt.toISOString(),
+         duration: Date.now() - startTime,
+         success: result.success,
+         tasks
+      });
 
       const successful = result.results.filter(task => task.success).length;
       const failed = result.results.filter(task => !task.success).length;

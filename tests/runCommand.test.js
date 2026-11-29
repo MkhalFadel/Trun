@@ -7,7 +7,7 @@ const { spawnSync } = require('child_process');
 
 const cliPath = path.resolve(__dirname, '../src/index.js');
 
-function runCli(config, args = ['run']) {
+function runCli(config, args = ['run'], keepDirectory = false) {
    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-test-'));
 
    fs.writeFileSync(
@@ -20,7 +20,11 @@ function runCli(config, args = ['run']) {
       encoding: 'utf8'
    });
 
-   fs.rmSync(directory, { recursive: true, force: true });
+   if (keepDirectory) {
+      result.directory = directory;
+   } else {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
 
    return result;
 }
@@ -160,4 +164,119 @@ tasks:
    assert.match(result.stdout, /trun-nonexistent-command/);
    assert.match(result.stdout, /No commands were executed/);
    assert.doesNotMatch(result.stderr, /Failed to start/);
+});
+
+test('saves successful workflow executions to history', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   first:
+      command: echo
+      args: ["First task completed"]
+`;
+
+   const result = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(result.status, 0);
+
+      const historyPath = path.join(
+         result.directory,
+         '.trun',
+         'history.json'
+      );
+
+      const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+
+      assert.equal(history.length, 1);
+      assert.equal(history[0].success, true);
+      assert.equal(history[0].tasks[0].name, 'first');
+      assert.equal(history[0].tasks[0].status, 'success');
+      assert.equal(history[0].tasks[0].attempts, 1);
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('saves failed and skipped tasks to history', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   first:
+      command: echo
+      args: ["First task completed"]
+
+   second:
+      command: trun-nonexistent-command
+      dependsOn: [first]
+
+   third:
+      command: echo
+      args: ["Third task completed"]
+      dependsOn: [second]
+`;
+
+   const result = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(result.status, 1);
+
+      const historyPath = path.join(
+         result.directory,
+         '.trun',
+         'history.json'
+      );
+
+      const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+      const tasks = history[0].tasks;
+
+      assert.equal(history.length, 1);
+      assert.equal(history[0].success, false);
+      assert.equal(tasks[0].status, 'success');
+      assert.equal(tasks[1].status, 'failed');
+      assert.equal(tasks[2].status, 'skipped');
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('does not save history during a dry run', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   first:
+      command: echo
+      args: ["First task completed"]
+`;
+
+   const result = runCli(config, ['run', '--dry-run'], true);
+
+   try {
+      assert.equal(result.status, 0);
+
+      const historyPath = path.join(
+         result.directory,
+         '.trun',
+         'history.json'
+      );
+
+      assert.equal(fs.existsSync(historyPath), false);
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
 });
