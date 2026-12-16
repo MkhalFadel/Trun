@@ -9,6 +9,7 @@ const showCommand = require('./commands/show');
 const createCommand = require('./commands/create');
 const deleteCommand = require('./commands/delete');
 const runCommand = require('./commands/run');
+const historyCommand = require('./commands/history');
 
 program
    .name('trun')
@@ -51,5 +52,19 @@ program
    .description('Run all configured tasks.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
    .action(runCommand);
+
+program
+   .command('history [id]')
+   .description('Display recent workflow executions.')
+   .option('--limit <number>', 'Show only the latest N executions.', value => {
+      const limit = Number(value);
+
+      if (!Number.isInteger(limit) || limit <= 0) {
+         throw new Error('Limit must be a positive integer.');
+      }
+
+      return limit;
+   }, 10)
+   .action(historyCommand);
 
 program.parse(process.argv);
