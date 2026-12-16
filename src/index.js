@@ -11,6 +11,7 @@ const deleteCommand = require('./commands/delete');
 const runCommand = require('./commands/run');
 const historyCommand = require('./commands/history');
 const statusCommand = require('./commands/status');
+const cleanCommand = require('./commands/clean');
 
 program
    .name('trun')
@@ -72,5 +73,11 @@ program
    .command('status')
    .description('Display the most recent workflow execution.')
    .action(statusCommand);
+
+program
+   .command('clean')
+   .description('Clear execution history.')
+   .option('--force', 'Clear history without confirmation.')
+   .action(options => cleanCommand(options));
 
 program.parse(process.argv);
