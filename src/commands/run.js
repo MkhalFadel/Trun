@@ -2,9 +2,10 @@ const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
 const { runWorkflow } = require('../core/workflowRunner');
 const { createExecutionPlan } = require('../core/workflowPlanner');
+const { selectTaskWithDependencies } = require('../core/dependencyResolver');
 const { saveExecution } = require('../storage/historyStore');
 
-async function runCommand(options = {}) {
+async function runCommand(taskName, options = {}) {
    try {
       const configPath = findConfigFile();
 
@@ -15,7 +16,10 @@ async function runCommand(options = {}) {
       const rawConfig = loadConfigFile(configPath);
       const config = validateConfig(rawConfig);
 
-      const taskNames = Object.keys(config.tasks);
+      const workflowTasks = taskName
+         ? selectTaskWithDependencies(config.tasks, taskName)
+         : config.tasks;
+      const taskNames = Object.keys(workflowTasks);
 
       if (taskNames.length === 0) {
          console.log('No tasks configured. Add tasks to your trun.yml file.');
@@ -24,7 +28,7 @@ async function runCommand(options = {}) {
 
       if (options.dryRun) {
          const plan = createExecutionPlan(
-            config.tasks,
+            workflowTasks,
             config.settings.maxParallel
          );
 
@@ -34,7 +38,7 @@ async function runCommand(options = {}) {
             console.log(`Group ${i + 1}:`);
 
             for (const taskName of plan[i]) {
-               const task = config.tasks[taskName];
+               const task = workflowTasks[taskName];
                const command = [task.command, ...task.args].join(' ');
 
                console.log(`  ${taskName}: ${command}`);
@@ -52,13 +56,13 @@ async function runCommand(options = {}) {
       const startedAt = new Date();
       const startTime = Date.now();
 
-      const result = await runWorkflow(config.tasks, config.settings);
+      const result = await runWorkflow(workflowTasks, config.settings);
 
       const tasks = [
          ...result.results.map(task => ({
             name: task.taskName,
             status: task.success ? 'success' : 'failed',
-            duration: task.duration ?? null,
+            ...(task.duration === undefined ? {} : { duration: task.duration }),
             attempts: task.attempts ?? 1,
             ...(task.error ? { error: task.error } : {})
          })),

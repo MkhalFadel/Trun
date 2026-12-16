@@ -44,6 +44,35 @@ function resolveDependencies(tasks) {
    return executionOrder;
 }
 
+function selectTaskWithDependencies(tasks, taskName) {
+   if (!tasks[taskName]) {
+      throw new Error(`Task "${taskName}" not found.`);
+   }
+
+   validateDependencies(tasks);
+
+   const selectedTaskNames = new Set();
+
+   function addTask(taskName) {
+      if (selectedTaskNames.has(taskName)) {
+         return;
+      }
+
+      selectedTaskNames.add(taskName);
+
+      for (const dependency of tasks[taskName].dependsOn) {
+         addTask(dependency);
+      }
+   }
+
+   addTask(taskName);
+
+   return Object.fromEntries(
+      Object.entries(tasks).filter(([name]) => selectedTaskNames.has(name))
+   );
+}
+
 module.exports = {
-   resolveDependencies
+   resolveDependencies,
+   selectTaskWithDependencies
 };

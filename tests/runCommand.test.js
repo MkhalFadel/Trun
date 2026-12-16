@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { loadExecutionHistory } = require('../src/storage/historyStore');
 
 const cliPath = path.resolve(__dirname, '../src/index.js');
 
@@ -29,7 +30,7 @@ function runCli(config, args = ['run'], keepDirectory = false) {
    return result;
 }
 
-test('runs all configured tasks successfully', () => {
+test('runs the entire workflow when no task is specified', () => {
    const config = `
 version: 1
 
@@ -58,6 +59,98 @@ tasks:
       result.stdout.indexOf('First task completed') <
       result.stdout.indexOf('Second task completed')
    );
+});
+
+test('runs a task with its dependency and excludes unrelated tasks', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   setup:
+      command: echo
+      args: ["Setup task completed"]
+
+   build:
+      command: echo
+      args: ["Build task completed"]
+      dependsOn: [setup]
+
+   lint:
+      command: echo
+      args: ["Lint task completed"]
+`;
+
+   const result = runCli(config, ['run', 'build']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Starting workflow \(2 tasks\)/);
+   assert.match(result.stdout, /Setup task completed/);
+   assert.match(result.stdout, /Build task completed/);
+   assert.doesNotMatch(result.stdout, /Lint task completed/);
+   assert.match(result.stdout, /Successful: 2/);
+});
+
+test('runs a task with multiple levels of dependencies', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   install:
+      command: echo
+      args: ["Install task completed"]
+
+   build:
+      command: echo
+      args: ["Build task completed"]
+      dependsOn: [install]
+
+   test:
+      command: echo
+      args: ["Test task completed"]
+      dependsOn: [build]
+`;
+
+   const result = runCli(config, ['run', 'test']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Starting workflow \(3 tasks\)/);
+   assert.ok(
+      result.stdout.indexOf('Install task completed') <
+      result.stdout.indexOf('Build task completed')
+   );
+   assert.ok(
+      result.stdout.indexOf('Build task completed') <
+      result.stdout.indexOf('Test task completed')
+   );
+   assert.match(result.stdout, /Successful: 3/);
+});
+
+test('reports an error for an unknown task', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   build:
+      command: echo
+      args: ["Build task completed"]
+`;
+
+   const result = runCli(config, ['run', 'missing-task']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stderr, /Error: Task "missing-task" not found/);
 });
 
 test('handles an empty workflow', () => {
@@ -143,6 +236,40 @@ tasks:
    assert.doesNotMatch(result.stdout, /Running task:/);
    assert.doesNotMatch(result.stdout, /Running task:/);
    assert.doesNotMatch(result.stdout, /Workflow summary:/);
+});
+
+test('displays a dry-run plan for a task and its dependencies', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 2
+   defaultTimeout: 60000
+
+tasks:
+   install:
+      command: echo
+      args: ["Install task completed"]
+
+   build:
+      command: echo
+      args: ["Build task completed"]
+      dependsOn: [install]
+
+   lint:
+      command: echo
+      args: ["Lint task completed"]
+`;
+
+   const result = runCli(config, ['run', 'build', '--dry-run']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Execution plan \(2 tasks\)/);
+   assert.match(result.stdout, /install: echo Install task completed/);
+   assert.match(result.stdout, /build: echo Build task completed/);
+   assert.doesNotMatch(result.stdout, /lint: echo Lint task completed/);
+   assert.match(result.stdout, /Dry run completed/);
+   assert.doesNotMatch(result.stdout, /Running task:/);
 });
 
 test('does not execute commands during a dry run', () => {
@@ -245,6 +372,74 @@ tasks:
       assert.equal(tasks[0].status, 'success');
       assert.equal(tasks[1].status, 'failed');
       assert.equal(tasks[2].status, 'skipped');
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('saves a valid failed history entry when a command cannot start', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   broken:
+      command: trun-nonexistent-command
+`;
+
+   const result = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(result.status, 1);
+
+      const history = loadExecutionHistory(result.directory);
+
+      assert.equal(history.length, 1);
+      assert.equal(history[0].tasks[0].name, 'broken');
+      assert.equal(history[0].tasks[0].status, 'failed');
+      assert.equal(history[0].tasks[0].duration, undefined);
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('saves only the selected task and its dependencies to history', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   setup:
+      command: echo
+      args: ["Setup task completed"]
+
+   build:
+      command: echo
+      args: ["Build task completed"]
+      dependsOn: [setup]
+
+   lint:
+      command: echo
+      args: ["Lint task completed"]
+`;
+
+   const result = runCli(config, ['run', 'build'], true);
+
+   try {
+      assert.equal(result.status, 0);
+
+      const history = loadExecutionHistory(result.directory);
+      const savedTaskNames = history[0].tasks.map(task => task.name).sort();
+
+      assert.equal(history.length, 1);
+      assert.deepEqual(savedTaskNames, ['build', 'setup']);
+      assert.ok(!savedTaskNames.includes('lint'));
    } finally {
       fs.rmSync(result.directory, { recursive: true, force: true });
    }

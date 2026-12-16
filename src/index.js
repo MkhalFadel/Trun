@@ -48,8 +48,8 @@ program
    .action(deleteCommand);
 
 program
-   .command('run')
-   .description('Run all configured tasks.')
+   .command('run [task]')
+   .description('Run all configured tasks or a task with its dependencies.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
    .action(runCommand);
 
