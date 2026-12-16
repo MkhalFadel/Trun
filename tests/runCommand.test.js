@@ -61,6 +61,54 @@ tasks:
    );
 });
 
+test('keeps verbose task details disabled by default', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   build:
+      command: echo
+      args: ["Build task completed"]
+`;
+
+   const result = runCli(config);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Running task: build/);
+   assert.doesNotMatch(result.stdout, /\[build\] Command:/);
+   assert.doesNotMatch(result.stdout, /\[build\] Attempt/);
+});
+
+test('displays detailed task information with --verbose', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 3
+   defaultTimeout: 60000
+
+tasks:
+   build:
+      command: echo
+      args: ["Build task completed"]
+      cwd: .
+`;
+
+   const result = runCli(config, ['run', '--verbose']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /\[build\] Starting task/);
+   assert.match(result.stdout, /\[build\] Command: echo Build task completed/);
+   assert.match(result.stdout, /\[build\] Working directory:/);
+   assert.match(result.stdout, /\[build\] Attempt 1 of 1/);
+   assert.match(result.stdout, /\[build\] Result: succeeded\. Exit code: 0\. Duration:/);
+   assert.match(result.stdout, /Build task completed/);
+});
+
 test('runs a task with its dependency and excludes unrelated tasks', () => {
    const config = `
 version: 1

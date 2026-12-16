@@ -56,7 +56,9 @@ async function runCommand(taskName, options = {}) {
       const startedAt = new Date();
       const startTime = Date.now();
 
-      const result = await runWorkflow(workflowTasks, config.settings);
+      const result = await runWorkflow(workflowTasks, config.settings, {
+         verbose: options.verbose
+      });
 
       const tasks = [
          ...result.results.map(task => ({

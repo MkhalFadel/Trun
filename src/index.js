@@ -53,6 +53,7 @@ program
    .command('run [task]')
    .description('Run all configured tasks or a task with its dependencies.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
+   .option('--verbose', 'Display detailed task execution information.')
    .action(runCommand);
 
 program

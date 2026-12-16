@@ -5,6 +5,22 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+async function captureConsole(callback) {
+   const messages = [];
+   const originalLog = console.log;
+
+   console.log = message => messages.push(message);
+
+   try {
+      return {
+         result: await callback(),
+         output: messages.join('\n')
+      };
+   } finally {
+      console.log = originalLog;
+   }
+}
+
 test('executes tasks in dependency order', async () => {
    const tasks = {
       test: {
@@ -150,9 +166,7 @@ test('passes the default timeout through the workflow runner', async () => {
    assert.equal(result.results[0].timedOut, true);
 });
 
-test('runs independent tasks in parallel', async () => {
-   const startTimes = {};
-
+test('displays labeled verbose output for parallel tasks', async () => {
    const tasks = {
       first: {
          command: process.execPath,
@@ -174,16 +188,22 @@ test('runs independent tasks in parallel', async () => {
 
    const startTime = Date.now();
 
-   const result = await runWorkflow(tasks, {
+   const { result, output } = await captureConsole(() => runWorkflow(tasks, {
       maxParallel: 2,
       defaultTimeout: 60000
-   });
+   }, {
+      verbose: true
+   }));
 
    const duration = Date.now() - startTime;
 
    assert.equal(result.success, true);
    assert.equal(result.results.length, 2);
    assert.ok(duration < 900);
+   assert.match(output, /\[first\] Starting task/);
+   assert.match(output, /\[second\] Starting task/);
+   assert.match(output, /\[first\] Result: succeeded/);
+   assert.match(output, /\[second\] Result: succeeded/);
 });
 
 test('respects the maxParallel setting', async () => {

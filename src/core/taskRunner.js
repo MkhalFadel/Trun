@@ -1,6 +1,35 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
+function getWorkingDirectory(task) {
+   return task.cwd ? path.resolve(task.cwd) : process.cwd();
+}
+
+function logVerbose(options, message) {
+   if (options.verbose) {
+      console.log(`[${options.taskName}] ${message}`);
+   }
+}
+
+function formatExitStatus(result) {
+   if (result.signal) {
+      return `Signal: ${result.signal}.`;
+   }
+
+   return `Exit code: ${result.code}.`;
+}
+
+function logAttemptResult(options, result) {
+   const status = result.timedOut
+      ? 'timed out'
+      : result.success ? 'succeeded' : 'failed';
+
+   logVerbose(
+      options,
+      `Result: ${status}. ${formatExitStatus(result)} Duration: ${result.duration}ms.`
+   );
+}
+
 function runAttempt(task, timeout) {
    return new Promise((resolve, reject) => {
       const startTime = Date.now();
@@ -12,7 +41,7 @@ function runAttempt(task, timeout) {
       let killTimer;
 
       const child = spawn(task.command, task.args, {
-         cwd: task.cwd ? path.resolve(task.cwd) : process.cwd(),
+         cwd: getWorkingDirectory(task),
          env: {
             ...process.env,
             ...task.env
@@ -71,14 +100,22 @@ function runAttempt(task, timeout) {
    });
 }
 
-async function runTask(task, defaultTimeout) {
+async function runTask(task, defaultTimeout, options = {}) {
    const retries = task.retries ?? 0;
    const timeout = task.timeout ?? defaultTimeout;
+   const totalAttempts = retries + 1;
+
+   logVerbose(options, `Command: ${[task.command, ...(task.args ?? [])].join(' ')}`);
+   logVerbose(options, `Working directory: ${getWorkingDirectory(task)}`);
 
    let result;
 
-   for (let attempt = 1; attempt <= retries + 1; attempt++) {
+   for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+      logVerbose(options, `Attempt ${attempt} of ${totalAttempts}.`);
+
       result = await runAttempt(task, timeout);
+
+      logAttemptResult(options, result);
 
       if (result.success) {
          return {
@@ -88,7 +125,11 @@ async function runTask(task, defaultTimeout) {
       }
 
       if (attempt <= retries) {
-         console.log(`Task failed. Retrying (${attempt}/${retries})...`);
+         if (options.verbose) {
+            logVerbose(options, `Retrying (${attempt}/${retries}).`);
+         } else {
+            console.log(`Task failed. Retrying (${attempt}/${retries})...`);
+         }
       }
    }
 

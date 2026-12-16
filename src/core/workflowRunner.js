@@ -1,12 +1,13 @@
 const { validateDependencies } = require('./dependencyValidator');
 const { runTask } = require('./taskRunner');
 
-async function runWorkflow(tasks, settings = {}) {
+async function runWorkflow(tasks, settings = {}, options = {}) {
    validateDependencies(tasks);
 
    const taskNames = Object.keys(tasks);
    const maxParallel = settings.maxParallel ?? 3;
    const defaultTimeout = settings.defaultTimeout;
+   const verbose = options.verbose ?? false;
 
    const states = {};
    const results = [];
@@ -21,10 +22,17 @@ async function runWorkflow(tasks, settings = {}) {
    async function executeTask(taskName) {
       const task = tasks[taskName];
 
-      console.log(`\nRunning task: ${taskName}`);
+      if (verbose) {
+         console.log(`\n[${taskName}] Starting task.`);
+      } else {
+         console.log(`\nRunning task: ${taskName}`);
+      }
 
       try {
-         const result = await runTask(task, defaultTimeout);
+         const result = await runTask(task, defaultTimeout, {
+            verbose,
+            taskName
+         });
 
          results.push({
             taskName,
@@ -34,11 +42,18 @@ async function runWorkflow(tasks, settings = {}) {
          states[taskName] = result.success ? 'success' : 'failed';
 
          if (!result.success) {
-            console.error(`Task "${taskName}" failed.`);
+            if (!verbose) {
+               console.error(`Task "${taskName}" failed.`);
+            }
+
             failed = true;
          }
       } catch (error) {
-         console.error(`Task "${taskName}" failed: ${error.message}`);
+         if (verbose) {
+            console.error(`[${taskName}] Failed to start: ${error.message}`);
+         } else {
+            console.error(`Task "${taskName}" failed: ${error.message}`);
+         }
 
          results.push({
             taskName,
@@ -101,4 +116,4 @@ async function runWorkflow(tasks, settings = {}) {
 
 module.exports = {
    runWorkflow
-}; 
+};
