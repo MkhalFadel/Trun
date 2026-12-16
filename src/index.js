@@ -10,6 +10,7 @@ const createCommand = require('./commands/create');
 const deleteCommand = require('./commands/delete');
 const runCommand = require('./commands/run');
 const historyCommand = require('./commands/history');
+const statusCommand = require('./commands/status');
 
 program
    .name('trun')
@@ -66,5 +67,10 @@ program
       return limit;
    }, 10)
    .action(historyCommand);
+
+program
+   .command('status')
+   .description('Display the most recent workflow execution.')
+   .action(statusCommand);
 
 program.parse(process.argv);
