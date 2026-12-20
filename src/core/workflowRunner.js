@@ -8,6 +8,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    const maxParallel = settings.maxParallel ?? 3;
    const defaultTimeout = settings.defaultTimeout;
    const verbose = options.verbose ?? false;
+   const continueOnError = options.continueOnError ?? false;
 
    const states = {};
    const results = [];
@@ -67,7 +68,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    }
 
    while (true) {
-      if (!failed) {
+      if (!failed || continueOnError) {
          const readyTasks = taskNames.filter(taskName => {
             return (
                states[taskName] === 'pending' &&

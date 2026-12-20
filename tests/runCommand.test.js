@@ -251,6 +251,38 @@ tasks:
    assert.doesNotMatch(result.stdout, /Third task completed/);
 });
 
+test('forwards --continue-on-error to the workflow runner', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 60000
+
+tasks:
+   broken:
+      command: trun-nonexistent-command
+
+   independent:
+      command: echo
+      args: ["Independent task completed"]
+
+   dependent:
+      command: echo
+      args: ["Dependent task completed"]
+      dependsOn: [broken]
+`;
+
+   const result = runCli(config, ['run', '--continue-on-error']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stdout, /Independent task completed/);
+   assert.doesNotMatch(result.stdout, /Dependent task completed/);
+   assert.match(result.stdout, /Successful: 1/);
+   assert.match(result.stdout, /Failed: 1/);
+   assert.match(result.stdout, /Skipped: 1/);
+});
+
 test('displays the execution plan without running commands', () => {
    const config = `
 version: 1
@@ -274,14 +306,13 @@ tasks:
       dependsOn: [first, second]
 `;
 
-   const result = runCli(config, ['run', '--dry-run']);
+   const result = runCli(config, ['run', '--dry-run', '--continue-on-error']);
 
    assert.equal(result.status, 0);
    assert.match(result.stdout, /Execution plan \(3 tasks\)/);
    assert.match(result.stdout, /Group 1:/);
    assert.match(result.stdout, /Group 2:/);
    assert.match(result.stdout, /Dry run completed/);
-   assert.doesNotMatch(result.stdout, /Running task:/);
    assert.doesNotMatch(result.stdout, /Running task:/);
    assert.doesNotMatch(result.stdout, /Workflow summary:/);
 });

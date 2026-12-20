@@ -239,7 +239,7 @@ test('respects the maxParallel setting', async () => {
    assert.ok(duration >= 500);
 });
 
-test('allows running tasks to finish after a failure', async () => {
+test('does not start new independent tasks after a failure by default', async () => {
    const tasks = {
       first: {
          command: process.execPath,
@@ -268,6 +268,72 @@ test('allows running tasks to finish after a failure', async () => {
    assert.ok(result.results.some(task => task.taskName === 'first'));
    assert.ok(result.results.some(task => task.taskName === 'second'));
    assert.deepEqual(result.skipped, ['third']);
+});
+
+test('continues independent tasks after a failure when enabled', async () => {
+   const tasks = {
+      first: {
+         command: process.execPath,
+         args: ['-e', 'setTimeout(() => process.exit(1), 100)'],
+         dependsOn: []
+      },
+      second: {
+         command: process.execPath,
+         args: ['-e', 'setTimeout(() => process.exit(0), 400)'],
+         dependsOn: []
+      },
+      third: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(0)'],
+         dependsOn: []
+      }
+   };
+
+   const result = await runWorkflow(tasks, {
+      maxParallel: 2,
+      defaultTimeout: 60000
+   }, {
+      continueOnError: true
+   });
+
+   assert.equal(result.success, false);
+   assert.equal(result.results.length, 3);
+   assert.ok(result.results.some(task => task.taskName === 'third'));
+   assert.deepEqual(result.skipped, []);
+});
+
+test('skips tasks blocked by failed dependencies when continuing', async () => {
+   const tasks = {
+      build: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(1)'],
+         dependsOn: []
+      },
+      test: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(0)'],
+         dependsOn: ['build']
+      },
+      lint: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(0)'],
+         dependsOn: []
+      }
+   };
+
+   const result = await runWorkflow(tasks, {
+      maxParallel: 1,
+      defaultTimeout: 60000
+   }, {
+      continueOnError: true
+   });
+
+   assert.equal(result.success, false);
+   assert.deepEqual(
+      result.results.map(task => task.taskName),
+      ['build', 'lint']
+   );
+   assert.deepEqual(result.skipped, ['test']);
 });
 
 test('waits for all dependencies before starting a task', async () => {

@@ -54,6 +54,7 @@ program
    .description('Run all configured tasks or a task with its dependencies.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
    .option('--verbose', 'Display detailed task execution information.')
+   .option('--continue-on-error', 'Continue independent tasks after a failure.')
    .action(runCommand);
 
 program
