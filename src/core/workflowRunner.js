@@ -5,7 +5,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    validateDependencies(tasks);
 
    const taskNames = Object.keys(tasks);
-   const maxParallel = settings.maxParallel ?? 3;
+   const maxParallel = options.maxParallel ?? settings.maxParallel ?? 3;
    const defaultTimeout = options.timeout ?? settings.defaultTimeout;
    const verbose = options.verbose ?? false;
    const continueOnError = options.continueOnError ?? false;

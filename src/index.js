@@ -56,6 +56,15 @@ program
    .option('--only-failed', 'Run failed tasks from the latest execution.')
    .option('--verbose', 'Display detailed task execution information.')
    .option('--continue-on-error', 'Continue independent tasks after a failure.')
+   .option('--max-parallel <number>', 'Set the maximum number of parallel tasks.', value => {
+      const maxParallel = Number(value);
+
+      if (!Number.isInteger(maxParallel) || maxParallel <= 0) {
+         throw new Error('max-parallel must be a positive integer.');
+      }
+
+      return maxParallel;
+   })
    .option('--timeout <milliseconds>', 'Set the default task timeout in milliseconds.', value => {
       const timeout = Number(value);
 

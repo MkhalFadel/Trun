@@ -34,6 +34,56 @@ function runCliInDirectory(directory, args = ['run']) {
    });
 }
 
+function createParallelWorkflowConfig(maxParallel) {
+   const tasks = ['first', 'second', 'third'].map(name => {
+      const script = [
+         "const fs = require('fs');",
+         'const logPath = process.env.TRUN_MAX_PARALLEL_LOG;',
+         `const name = ${JSON.stringify(name)};`,
+         "fs.appendFileSync(logPath, JSON.stringify({ event: 'start', name }) + '\\n');",
+         'setTimeout(() => {',
+         "   fs.appendFileSync(logPath, JSON.stringify({ event: 'end', name }) + '\\n');",
+         '}, 300);'
+      ].join(' ');
+
+      return `   ${name}:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", ${JSON.stringify(script)}]
+      env:
+         TRUN_MAX_PARALLEL_LOG: parallel.log`;
+   }).join('\n\n');
+
+   return `
+version: 1
+
+settings:
+   maxParallel: ${maxParallel}
+
+tasks:
+${tasks}
+`;
+}
+
+function getMaxConcurrentTasks(directory) {
+   const events = fs.readFileSync(
+      path.join(directory, 'parallel.log'),
+      'utf8'
+   ).trim().split('\n').map(line => JSON.parse(line));
+   let running = 0;
+   let maximum = 0;
+
+   for (const event of events) {
+      if (event.event === 'start') {
+         running++;
+         maximum = Math.max(maximum, running);
+      } else {
+         running--;
+      }
+   }
+
+   return maximum;
+}
+
 test('runs the entire workflow when no task is specified', () => {
    const config = `
 version: 1
@@ -63,6 +113,68 @@ tasks:
       result.stdout.indexOf('First task completed') <
       result.stdout.indexOf('Second task completed')
    );
+});
+
+test('overrides configured concurrency during normal execution', () => {
+   const result = runCli(
+      createParallelWorkflowConfig(1),
+      ['run', '--max-parallel', '3'],
+      true
+   );
+
+   try {
+      assert.equal(result.status, 0);
+      assert.equal(getMaxConcurrentTasks(result.directory), 3);
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('uses configured concurrency when --max-parallel is omitted', () => {
+   const result = runCli(createParallelWorkflowConfig(2), ['run'], true);
+
+   try {
+      assert.equal(result.status, 0);
+      assert.equal(getMaxConcurrentTasks(result.directory), 2);
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('uses --max-parallel when creating a dry-run plan', () => {
+   const result = runCli(
+      createParallelWorkflowConfig(1),
+      ['run', '--dry-run', '--max-parallel', '3'],
+      true
+   );
+
+   try {
+      assert.equal(result.status, 0);
+      assert.equal((result.stdout.match(/Group \d+:/g) || []).length, 1);
+      assert.equal(
+         fs.existsSync(path.join(result.directory, 'parallel.log')),
+         false
+      );
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('rejects invalid --max-parallel values', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+`;
+
+   for (const maxParallel of ['0', '-1', '1.5', 'not-a-number']) {
+      const result = runCli(config, ['run', '--max-parallel', maxParallel]);
+
+      assert.equal(result.status, 1, `expected ${maxParallel} to be rejected`);
+      assert.match(result.stderr, /max-parallel must be a positive integer/);
+   }
 });
 
 test('keeps verbose task details disabled by default', () => {

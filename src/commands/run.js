@@ -22,6 +22,7 @@ async function runCommand(taskName, options = {}) {
 
       const rawConfig = loadConfigFile(configPath);
       const config = validateConfig(rawConfig);
+      const maxParallel = options.maxParallel ?? config.settings.maxParallel;
 
       let workflowTasks;
 
@@ -76,7 +77,7 @@ async function runCommand(taskName, options = {}) {
       if (options.dryRun) {
          const plan = createExecutionPlan(
             workflowTasks,
-            config.settings.maxParallel
+            maxParallel
          );
 
          console.log(`Execution plan (${taskNames.length} tasks):\n`);
@@ -106,7 +107,8 @@ async function runCommand(taskName, options = {}) {
       const result = await runWorkflow(workflowTasks, config.settings, {
          verbose: options.verbose,
          continueOnError: options.continueOnError,
-         timeout: options.timeout
+         timeout: options.timeout,
+         maxParallel
       });
 
       const tasks = [
