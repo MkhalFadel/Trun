@@ -115,6 +115,42 @@ tasks:
    );
 });
 
+test('passes workflow env to tasks with task and system env precedence', () => {
+   const script = `
+      process.stdout.write('ENV_RESULT=' + JSON.stringify({
+         workflow: process.env.TRUN_WORKFLOW_VALUE,
+         overridden: process.env.TRUN_OVERRIDE_VALUE,
+         systemPath: process.env.PATH
+      }) + '\\n');
+   `;
+   const config = `
+version: 1
+
+env:
+   TRUN_WORKFLOW_VALUE: workflow-value
+   TRUN_OVERRIDE_VALUE: workflow-value
+
+tasks:
+   inspect-env:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", ${JSON.stringify(script)}]
+      env:
+         TRUN_OVERRIDE_VALUE: task-value
+`;
+
+   const result = runCli(config);
+
+   assert.equal(result.status, 0);
+   const output = result.stdout.match(/ENV_RESULT=(\{[^\n]*\})/);
+
+   assert.ok(output);
+   assert.deepEqual(JSON.parse(output[1]), {
+      workflow: 'workflow-value',
+      overridden: 'task-value',
+      systemPath: process.env.PATH
+   });
+});
+
 test('overrides configured concurrency during normal execution', () => {
    const result = runCli(
       createParallelWorkflowConfig(1),

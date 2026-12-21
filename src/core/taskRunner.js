@@ -32,7 +32,7 @@ function logAttemptResult(options, result) {
    );
 }
 
-function runAttempt(task, timeout, configDirectory) {
+function runAttempt(task, timeout, configDirectory, workflowEnv) {
    return new Promise((resolve, reject) => {
       const startTime = Date.now();
 
@@ -46,6 +46,7 @@ function runAttempt(task, timeout, configDirectory) {
          cwd: getWorkingDirectory(task, configDirectory),
          env: {
             ...process.env,
+            ...workflowEnv,
             ...task.env
          },
          stdio: ['ignore', 'pipe', 'pipe']
@@ -119,7 +120,12 @@ async function runTask(task, defaultTimeout, options = {}) {
    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       logVerbose(options, `Attempt ${attempt} of ${totalAttempts}.`);
 
-      result = await runAttempt(task, timeout, configDirectory);
+      result = await runAttempt(
+         task,
+         timeout,
+         configDirectory,
+         options.workflowEnv
+      );
 
       logAttemptResult(options, result);
 

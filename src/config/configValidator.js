@@ -20,6 +20,7 @@ const taskSchema = z.object({
 
 const configSchema = z.object({
    version: z.literal(1),
+   env: z.record(z.string()).optional(),
    settings: settingsSchema,
    tasks: z.record(taskSchema).default({})
 }).strict();

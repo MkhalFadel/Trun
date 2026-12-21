@@ -111,6 +111,7 @@ async function runCommand(taskName, options = {}) {
          continueOnError: options.continueOnError,
          timeout: options.timeout,
          maxParallel,
+         env: config.env,
          configDirectory
       });
 

@@ -33,7 +33,8 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
          const result = await runTask(task, defaultTimeout, {
             verbose,
             taskName,
-            configDirectory: options.configDirectory
+            configDirectory: options.configDirectory,
+            workflowEnv: options.env
          });
 
          results.push({
