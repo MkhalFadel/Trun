@@ -378,3 +378,29 @@ test('waits for all dependencies before starting a task', async () => {
    assert.ok(thirdIndex > firstIndex);
    assert.ok(thirdIndex > secondIndex);
 });
+
+test('resolves task cwd relative to the config directory', async t => {
+   const configDirectory = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'trun-config-')
+   );
+   const workingDirectory = path.join(configDirectory, 'task-directory');
+
+   fs.mkdirSync(workingDirectory);
+   t.after(() => {
+      fs.rmSync(configDirectory, { recursive: true, force: true });
+   });
+
+   const result = await runWorkflow({
+      build: {
+         command: process.execPath,
+         args: ['-e', 'process.stdout.write(process.cwd())'],
+         cwd: 'task-directory',
+         dependsOn: []
+      }
+   }, {}, {
+      configDirectory
+   });
+
+   assert.equal(result.success, true);
+   assert.equal(result.results[0].stdout, workingDirectory);
+});

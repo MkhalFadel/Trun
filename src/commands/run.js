@@ -1,3 +1,4 @@
+const path = require('path');
 const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
 const { runWorkflow } = require('../core/workflowRunner');
@@ -21,7 +22,8 @@ async function runCommand(taskName, options = {}) {
       }
 
       const rawConfig = loadConfigFile(configPath);
-      const config = validateConfig(rawConfig);
+      const configDirectory = path.dirname(configPath);
+      const config = validateConfig(rawConfig, configDirectory);
       const maxParallel = options.maxParallel ?? config.settings.maxParallel;
 
       let workflowTasks;
@@ -108,7 +110,8 @@ async function runCommand(taskName, options = {}) {
          verbose: options.verbose,
          continueOnError: options.continueOnError,
          timeout: options.timeout,
-         maxParallel
+         maxParallel,
+         configDirectory
       });
 
       const tasks = [

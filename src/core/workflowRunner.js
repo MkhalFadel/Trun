@@ -32,7 +32,8 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
       try {
          const result = await runTask(task, defaultTimeout, {
             verbose,
-            taskName
+            taskName,
+            configDirectory: options.configDirectory
          });
 
          results.push({

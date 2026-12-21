@@ -1,8 +1,10 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
-function getWorkingDirectory(task) {
-   return task.cwd ? path.resolve(task.cwd) : process.cwd();
+function getWorkingDirectory(task, configDirectory = process.cwd()) {
+   return task.cwd !== undefined
+      ? path.resolve(configDirectory, task.cwd)
+      : process.cwd();
 }
 
 function logVerbose(options, message) {
@@ -30,7 +32,7 @@ function logAttemptResult(options, result) {
    );
 }
 
-function runAttempt(task, timeout) {
+function runAttempt(task, timeout, configDirectory) {
    return new Promise((resolve, reject) => {
       const startTime = Date.now();
 
@@ -41,7 +43,7 @@ function runAttempt(task, timeout) {
       let killTimer;
 
       const child = spawn(task.command, task.args, {
-         cwd: getWorkingDirectory(task),
+         cwd: getWorkingDirectory(task, configDirectory),
          env: {
             ...process.env,
             ...task.env
@@ -103,17 +105,21 @@ function runAttempt(task, timeout) {
 async function runTask(task, defaultTimeout, options = {}) {
    const retries = task.retries ?? 0;
    const timeout = task.timeout ?? defaultTimeout;
+   const configDirectory = options.configDirectory ?? process.cwd();
    const totalAttempts = retries + 1;
 
    logVerbose(options, `Command: ${[task.command, ...(task.args ?? [])].join(' ')}`);
-   logVerbose(options, `Working directory: ${getWorkingDirectory(task)}`);
+   logVerbose(
+      options,
+      `Working directory: ${getWorkingDirectory(task, configDirectory)}`
+   );
 
    let result;
 
    for (let attempt = 1; attempt <= totalAttempts; attempt++) {
       logVerbose(options, `Attempt ${attempt} of ${totalAttempts}.`);
 
-      result = await runAttempt(task, timeout);
+      result = await runAttempt(task, timeout, configDirectory);
 
       logAttemptResult(options, result);
 

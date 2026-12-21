@@ -1,4 +1,6 @@
 
+const fs = require('fs');
+const path = require('path');
 const { z } = require('zod');
 
 const settingsSchema = z.object({
@@ -22,7 +24,7 @@ const configSchema = z.object({
    tasks: z.record(taskSchema).default({})
 }).strict();
 
-function validateConfig(config) {
+function validateConfig(config, configDirectory = process.cwd()) {
    const result = configSchema.safeParse(config);
 
    if (!result.success) {
@@ -32,6 +34,35 @@ function validateConfig(config) {
       });
 
       throw new Error(`Invalid configuration:\n${errors.join('\n')}`);
+   }
+
+   for (const [taskName, task] of Object.entries(result.data.tasks)) {
+      if (task.cwd === undefined) {
+         continue;
+      }
+
+      const workingDirectory = path.resolve(configDirectory, task.cwd);
+      let stats;
+
+      try {
+         stats = fs.statSync(workingDirectory);
+      } catch (error) {
+         if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+            throw new Error(
+               `Invalid configuration:\nTask "${taskName}" cwd "${task.cwd}" does not exist.`
+            );
+         }
+
+         throw new Error(
+            `Invalid configuration:\nTask "${taskName}" cwd "${task.cwd}" could not be accessed: ${error.message}`
+         );
+      }
+
+      if (!stats.isDirectory()) {
+         throw new Error(
+            `Invalid configuration:\nTask "${taskName}" cwd "${task.cwd}" is not a directory.`
+         );
+      }
    }
 
    return result.data;

@@ -1,3 +1,4 @@
+const path = require('path');
 const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
 const { validateDependencies } = require('../core/dependencyValidator');
@@ -11,7 +12,7 @@ function validateCommand() {
       }
 
       const rawConfig = loadConfigFile(configPath);
-      const config = validateConfig(rawConfig);
+      const config = validateConfig(rawConfig, path.dirname(configPath));
 
       validateDependencies(config.tasks);
 
