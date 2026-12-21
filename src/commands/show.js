@@ -22,7 +22,7 @@ function showCommand(taskName) {
       console.log(`Arguments: ${task.args.length > 0 ? task.args.join(' ') : 'None'}`);
       console.log(`Directory: ${task.cwd || '.'}`);
       console.log(`Timeout: ${task.timeout ?? config.settings.defaultTimeout}ms`);
-      console.log(`Retries: ${task.retries}`);
+      console.log(`Retries: ${task.retries ?? config.settings.retries}`);
 
       console.log(`Dependencies: ${
          task.dependsOn.length > 0 ? task.dependsOn.join(', ') : 'None'

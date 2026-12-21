@@ -149,6 +149,112 @@ test('passes retries through the workflow runner', async t => {
    assert.equal(result.results[0].attempts, 2);
 });
 
+test('inherits workflow retries for tasks without task-level retries', async t => {
+   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-workflow-'));
+   const marker = path.join(directory, 'attempt');
+
+   t.after(() => {
+      fs.rmSync(directory, { recursive: true, force: true });
+   });
+
+   const tasks = {
+      build: {
+         command: process.execPath,
+         args: [
+            '-e',
+            `
+               const fs = require('fs');
+
+               if (!fs.existsSync(process.env.TRUN_MARKER)) {
+                  fs.writeFileSync(process.env.TRUN_MARKER, 'attempted');
+                  process.exit(1);
+               }
+            `
+         ],
+         env: {
+            TRUN_MARKER: marker
+         },
+         dependsOn: []
+      }
+   };
+
+   const { result, output } = await captureConsole(() => runWorkflow(
+      tasks,
+      { retries: 1 },
+      { verbose: true }
+   ));
+
+   assert.equal(result.success, true);
+   assert.equal(result.results[0].attempts, 2);
+   assert.match(output, /\[build\] Attempt 1 of 2/);
+   assert.match(output, /\[build\] Attempt 2 of 2/);
+});
+
+test('task-level retries override the workflow retry default', async () => {
+   const tasks = {
+      build: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(1)'],
+         dependsOn: [],
+         retries: 1
+      }
+   };
+
+   const { result, output } = await captureConsole(() => runWorkflow(
+      tasks,
+      { retries: 3 },
+      { verbose: true }
+   ));
+
+   assert.equal(result.success, false);
+   assert.equal(result.results[0].attempts, 2);
+   assert.match(output, /\[build\] Attempt 1 of 2/);
+   assert.doesNotMatch(output, /Attempt 1 of 4/);
+});
+
+test('task retries set to zero override a nonzero workflow default', async () => {
+   const tasks = {
+      build: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(1)'],
+         dependsOn: [],
+         retries: 0
+      }
+   };
+
+   const { result, output } = await captureConsole(() => runWorkflow(
+      tasks,
+      { retries: 2 },
+      { verbose: true }
+   ));
+
+   assert.equal(result.success, false);
+   assert.equal(result.results[0].attempts, 1);
+   assert.match(output, /\[build\] Attempt 1 of 1/);
+   assert.doesNotMatch(output, /Retrying/);
+});
+
+test('uses no retries when neither workflow nor task retries are configured', async () => {
+   const tasks = {
+      build: {
+         command: process.execPath,
+         args: ['-e', 'process.exit(1)'],
+         dependsOn: []
+      }
+   };
+
+   const { result, output } = await captureConsole(() => runWorkflow(
+      tasks,
+      {},
+      { verbose: true }
+   ));
+
+   assert.equal(result.success, false);
+   assert.equal(result.results[0].attempts, 1);
+   assert.match(output, /\[build\] Attempt 1 of 1/);
+   assert.doesNotMatch(output, /Retrying/);
+});
+
 test('passes the default timeout through the workflow runner', async () => {
    const tasks = {
       build: {

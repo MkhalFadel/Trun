@@ -104,7 +104,7 @@ function runAttempt(task, timeout, configDirectory, workflowEnv) {
 }
 
 async function runTask(task, defaultTimeout, options = {}) {
-   const retries = task.retries ?? 0;
+   const retries = task.retries ?? options.defaultRetries ?? 0;
    const timeout = task.timeout ?? defaultTimeout;
    const configDirectory = options.configDirectory ?? process.cwd();
    const totalAttempts = retries + 1;

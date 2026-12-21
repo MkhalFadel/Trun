@@ -62,10 +62,9 @@ async function createCommand(taskName) {
          {
             type: 'input',
             name: 'retries',
-            message: 'Number of retries:',
-            default: '0',
+            message: 'Number of retries (leave empty for workflow default):',
             validate: value => (
-               /^\d+$/.test(value)
+               !value.trim() || /^\d+$/.test(value)
             ) || 'Retries must be a non-negative integer.'
          }
       ]);
@@ -73,9 +72,12 @@ async function createCommand(taskName) {
       const newTask = {
          command: answers.command.trim(),
          args: answers.args.trim() ? answers.args.trim().split(/\s+/) : [],
-         dependsOn: answers.dependsOn,
-         retries: Number(answers.retries)
+         dependsOn: answers.dependsOn
       };
+
+      if (answers.retries.trim()) {
+         newTask.retries = Number(answers.retries);
+      }
 
       if (answers.cwd.trim()) {
          newTask.cwd = answers.cwd.trim();

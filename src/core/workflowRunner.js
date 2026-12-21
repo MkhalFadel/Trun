@@ -7,6 +7,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    const taskNames = Object.keys(tasks);
    const maxParallel = options.maxParallel ?? settings.maxParallel ?? 3;
    const defaultTimeout = options.timeout ?? settings.defaultTimeout;
+   const defaultRetries = settings.retries ?? 0;
    const verbose = options.verbose ?? false;
    const continueOnError = options.continueOnError ?? false;
 
@@ -34,7 +35,8 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
             verbose,
             taskName,
             configDirectory: options.configDirectory,
-            workflowEnv: options.env
+            workflowEnv: options.env,
+            defaultRetries
          });
 
          results.push({

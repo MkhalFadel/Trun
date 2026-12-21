@@ -11,12 +11,15 @@ function createDirectory() {
    return fs.mkdtempSync(path.join(os.tmpdir(), 'trun-test-'));
 }
 
-function writeConfig(directory, tasks, workflowEnv = '') {
+function writeConfig(directory, tasks, workflowEnv = '', workflowSettings = '') {
    const envConfig = workflowEnv ? `env:\n${workflowEnv}\n\n` : '';
+   const settingsConfig = workflowSettings
+      ? `settings:\n${workflowSettings}\n\n`
+      : '';
 
    fs.writeFileSync(
       path.join(directory, 'trun.yml'),
-      `version: 1\n\n${envConfig}tasks:\n${tasks}\n`
+      `version: 1\n\n${envConfig}${settingsConfig}tasks:\n${tasks}\n`
    );
 }
 
@@ -26,6 +29,44 @@ function runValidate(directory) {
       encoding: 'utf8'
    });
 }
+
+test('accepts a valid workflow-level retry default', () => {
+   const directory = createDirectory();
+
+   writeConfig(directory, `
+   task:
+      command: echo
+`, '', '   retries: 2');
+
+   try {
+      const result = runValidate(directory);
+
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Configuration is valid/);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
+test('rejects invalid workflow-level retry defaults', () => {
+   for (const retries of ['-1', '1.5', 'many']) {
+      const directory = createDirectory();
+
+      writeConfig(directory, `
+   task:
+      command: echo
+`, '', `   retries: ${retries}`);
+
+      try {
+         const result = runValidate(directory);
+
+         assert.equal(result.status, 1, `expected ${retries} to be rejected`);
+         assert.match(result.stderr, /settings\.retries/);
+      } finally {
+         fs.rmSync(directory, { recursive: true, force: true });
+      }
+   }
+});
 
 test('accepts valid workflow-level environment variables', () => {
    const directory = createDirectory();

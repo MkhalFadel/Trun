@@ -5,7 +5,8 @@ const { z } = require('zod');
 
 const settingsSchema = z.object({
    maxParallel: z.number().int().positive().default(3),
-   defaultTimeout: z.number().int().positive().default(60000)
+   defaultTimeout: z.number().int().positive().default(60000),
+   retries: z.number().int().nonnegative().default(0)
 }).strict().default({});
 
 const taskSchema = z.object({
@@ -15,7 +16,7 @@ const taskSchema = z.object({
    dependsOn: z.array(z.string()).default([]),
    env: z.record(z.string()).optional(),
    timeout: z.number().int().positive().optional(),
-   retries: z.number().int().nonnegative().default(0)
+   retries: z.number().int().nonnegative().optional()
 }).strict();
 
 const configSchema = z.object({
