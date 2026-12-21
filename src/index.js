@@ -80,6 +80,7 @@ program
    .command('history [id]')
    .description('Display recent workflow executions.')
    .option('--failed', 'Show only failed executions.')
+   .option('--success', 'Show only successful executions.')
    .option('--limit <number>', 'Show only the latest N executions.', value => {
       const limit = Number(value);
 

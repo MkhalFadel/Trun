@@ -40,8 +40,16 @@ function displayExecutionDetails(execution) {
 
 function historyCommand(executionId, options = {}) {
    try {
+      if (options.failed && options.success) {
+         throw new Error('Cannot combine --success with --failed.');
+      }
+
       if (executionId && options.failed) {
          throw new Error('Cannot combine --failed with an execution ID.');
+      }
+
+      if (executionId && options.success) {
+         throw new Error('Cannot combine --success with an execution ID.');
       }
 
       const history = loadExecutionHistory();
@@ -59,11 +67,18 @@ function historyCommand(executionId, options = {}) {
 
       const filteredHistory = options.failed
          ? history.filter(execution => execution.success === false)
-         : history;
+         : options.success
+            ? history.filter(execution => execution.success === true)
+            : history;
 
       if (filteredHistory.length === 0) {
          if (options.failed) {
             console.log('No failed executions found.');
+            return;
+         }
+
+         if (options.success) {
+            console.log('No successful executions found.');
             return;
          }
 
