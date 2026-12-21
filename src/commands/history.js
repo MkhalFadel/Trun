@@ -40,6 +40,10 @@ function displayExecutionDetails(execution) {
 
 function historyCommand(executionId, options = {}) {
    try {
+      if (executionId && options.failed) {
+         throw new Error('Cannot combine --failed with an execution ID.');
+      }
+
       const history = loadExecutionHistory();
 
       if (executionId) {
@@ -53,15 +57,24 @@ function historyCommand(executionId, options = {}) {
          return;
       }
 
-      if (history.length === 0) {
+      const filteredHistory = options.failed
+         ? history.filter(execution => execution.success === false)
+         : history;
+
+      if (filteredHistory.length === 0) {
+         if (options.failed) {
+            console.log('No failed executions found.');
+            return;
+         }
+
          console.log('No execution history found.');
          return;
       }
 
       const limit = options.limit ?? 10;
-      const executions = history.slice(-limit).reverse();
+      const executions = filteredHistory.slice(-limit).reverse();
 
-      console.log(`Execution history (showing ${executions.length} of ${history.length}):\n`);
+      console.log(`Execution history (showing ${executions.length} of ${filteredHistory.length}):\n`);
 
       for (const execution of executions) {
          console.log(`Execution: ${execution.id}`);

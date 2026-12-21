@@ -110,6 +110,93 @@ test('limits history to the latest executions', () => {
    }
 });
 
+test('filters failed executions in newest-first order without changing history', () => {
+   const directory = createDirectory();
+   const history = [
+      execution('run-1', '2026-01-01T10:00:00.000Z', 100, true, []),
+      execution('run-2', '2026-01-02T10:00:00.000Z', 100, false, []),
+      execution('run-3', '2026-01-03T10:00:00.000Z', 100, true, []),
+      execution('run-4', '2026-01-04T10:00:00.000Z', 100, false, [])
+   ];
+
+   writeHistory(directory, history);
+
+   try {
+      const historyPath = path.join(directory, '.trun', 'history.json');
+      const originalHistory = fs.readFileSync(historyPath, 'utf8');
+      const result = runHistory(directory, ['--failed']);
+
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Execution history \(showing 2 of 2\)/);
+      assert.ok(result.stdout.indexOf('Execution: run-4') < result.stdout.indexOf('Execution: run-2'));
+      assert.doesNotMatch(result.stdout, /Execution: run-1|Execution: run-3/);
+      assert.equal(fs.readFileSync(historyPath, 'utf8'), originalHistory);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
+test('applies --limit to failed executions', () => {
+   const directory = createDirectory();
+
+   writeHistory(directory, [
+      execution('run-1', '2026-01-01T10:00:00.000Z', 100, false, []),
+      execution('run-2', '2026-01-02T10:00:00.000Z', 100, true, []),
+      execution('run-3', '2026-01-03T10:00:00.000Z', 100, false, []),
+      execution('run-4', '2026-01-04T10:00:00.000Z', 100, false, [])
+   ]);
+
+   try {
+      const result = runHistory(directory, ['--failed', '--limit', '2']);
+
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Execution history \(showing 2 of 3\)/);
+      assert.match(result.stdout, /Execution: run-4/);
+      assert.match(result.stdout, /Execution: run-3/);
+      assert.doesNotMatch(result.stdout, /Execution: run-1|Execution: run-2/);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
+test('reports when no failed executions match', () => {
+   const directory = createDirectory();
+
+   writeHistory(directory, [
+      execution('run-1', '2026-01-01T10:00:00.000Z', 100, true, [])
+   ]);
+
+   try {
+      const result = runHistory(directory, ['--failed']);
+
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /No failed executions found/);
+      assert.doesNotMatch(result.stdout, /Execution history/);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
+test('rejects combining --failed with an execution ID', () => {
+   const directory = createDirectory();
+
+   writeHistory(directory, [
+      execution('run-1', '2026-01-01T10:00:00.000Z', 100, false, [])
+   ]);
+
+   try {
+      const result = runHistory(directory, ['run-1', '--failed']);
+
+      assert.equal(result.status, 1);
+      assert.match(
+         result.stderr,
+         /Error: Cannot combine --failed with an execution ID/
+      );
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
 test('displays a successful execution by ID', () => {
    const directory = createDirectory();
 
