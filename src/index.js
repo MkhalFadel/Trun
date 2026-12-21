@@ -55,6 +55,15 @@ program
    .option('--dry-run', 'Display the execution plan without running tasks.')
    .option('--verbose', 'Display detailed task execution information.')
    .option('--continue-on-error', 'Continue independent tasks after a failure.')
+   .option('--timeout <milliseconds>', 'Set the default task timeout in milliseconds.', value => {
+      const timeout = Number(value);
+
+      if (!Number.isInteger(timeout) || timeout <= 0) {
+         throw new Error('Timeout must be a positive integer.');
+      }
+
+      return timeout;
+   })
    .action(runCommand);
 
 program

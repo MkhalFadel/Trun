@@ -58,7 +58,8 @@ async function runCommand(taskName, options = {}) {
 
       const result = await runWorkflow(workflowTasks, config.settings, {
          verbose: options.verbose,
-         continueOnError: options.continueOnError
+         continueOnError: options.continueOnError,
+         timeout: options.timeout
       });
 
       const tasks = [

@@ -109,6 +109,69 @@ tasks:
    assert.match(result.stdout, /Build task completed/);
 });
 
+test('uses --timeout as the default while preserving task timeout precedence', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 100
+
+tasks:
+   cli-timeout:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "setTimeout(() => {}, 300)"]
+
+   task-timeout:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "setTimeout(() => {}, 300)"]
+      timeout: 100
+`;
+
+   const result = runCli(config, ['run', '--timeout', '1000', '--verbose']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stdout, /\[cli-timeout\] Result: succeeded/);
+   assert.match(result.stdout, /\[task-timeout\] Result: timed out/);
+});
+
+test('uses the configured default timeout when --timeout is omitted', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 100
+
+tasks:
+   slow:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "setTimeout(() => {}, 300)"]
+`;
+
+   const result = runCli(config, ['run', '--verbose']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stdout, /\[slow\] Result: timed out/);
+});
+
+test('rejects invalid --timeout values', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+`;
+
+   for (const timeout of ['0', '-1', '1.5', 'not-a-number']) {
+      const result = runCli(config, ['run', '--timeout', timeout]);
+
+      assert.equal(result.status, 1, `expected ${timeout} to be rejected`);
+      assert.match(result.stderr, /Timeout must be a positive integer/);
+   }
+});
+
 test('runs a task with its dependency and excludes unrelated tasks', () => {
    const config = `
 version: 1

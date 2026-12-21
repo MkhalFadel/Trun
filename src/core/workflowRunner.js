@@ -6,7 +6,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
 
    const taskNames = Object.keys(tasks);
    const maxParallel = settings.maxParallel ?? 3;
-   const defaultTimeout = settings.defaultTimeout;
+   const defaultTimeout = options.timeout ?? settings.defaultTimeout;
    const verbose = options.verbose ?? false;
    const continueOnError = options.continueOnError ?? false;
 
