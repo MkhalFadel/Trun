@@ -53,6 +53,7 @@ program
    .command('run [task]')
    .description('Run all configured tasks or a task with its dependencies.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
+   .option('--only-failed', 'Run failed tasks from the latest execution.')
    .option('--verbose', 'Display detailed task execution information.')
    .option('--continue-on-error', 'Continue independent tasks after a failure.')
    .option('--timeout <milliseconds>', 'Set the default task timeout in milliseconds.', value => {

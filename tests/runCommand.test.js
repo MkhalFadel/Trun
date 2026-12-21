@@ -16,10 +16,7 @@ function runCli(config, args = ['run'], keepDirectory = false) {
       config
    );
 
-   const result = spawnSync(process.execPath, [cliPath, ...args], {
-      cwd: directory,
-      encoding: 'utf8'
-   });
+   const result = runCliInDirectory(directory, args);
 
    if (keepDirectory) {
       result.directory = directory;
@@ -28,6 +25,13 @@ function runCli(config, args = ['run'], keepDirectory = false) {
    }
 
    return result;
+}
+
+function runCliInDirectory(directory, args = ['run']) {
+   return spawnSync(process.execPath, [cliPath, ...args], {
+      cwd: directory,
+      encoding: 'utf8'
+   });
 }
 
 test('runs the entire workflow when no task is specified', () => {
@@ -170,6 +174,274 @@ tasks:
       assert.equal(result.status, 1, `expected ${timeout} to be rejected`);
       assert.match(result.stderr, /Timeout must be a positive integer/);
    }
+});
+
+test('reruns failed tasks and their previously successful dependencies', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 60000
+
+tasks:
+   setup:
+      command: echo
+      args: ["Setup task completed"]
+
+   flaky:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", ${JSON.stringify(
+         "const fs = require('fs'); if (fs.existsSync('.attempted')) process.exit(0); fs.writeFileSync('.attempted', 'yes'); process.exit(1);"
+      )}]
+      dependsOn: [setup]
+
+   unrelated:
+      command: echo
+      args: ["Unrelated task completed"]
+`;
+
+   const firstRun = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(firstRun.status, 1);
+      assert.match(firstRun.stdout, /Successful: 1/);
+      assert.match(firstRun.stdout, /Failed: 1/);
+
+      const retryRun = runCliInDirectory(firstRun.directory, [
+         'run',
+         '--only-failed'
+      ]);
+
+      assert.equal(retryRun.status, 0);
+      assert.match(retryRun.stdout, /Starting workflow \(2 tasks\)/);
+      assert.match(retryRun.stdout, /Setup task completed/);
+      assert.doesNotMatch(retryRun.stdout, /Unrelated task completed/);
+      assert.match(retryRun.stdout, /Workflow completed successfully/);
+
+      const history = loadExecutionHistory(firstRun.directory);
+      assert.equal(history.length, 2);
+      assert.deepEqual(
+         history[1].tasks.map(task => [task.name, task.status]),
+         [['setup', 'success'], ['flaky', 'success']]
+      );
+   } finally {
+      fs.rmSync(firstRun.directory, { recursive: true, force: true });
+   }
+});
+
+test('runs a shared dependency only once for multiple failed tasks', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 60000
+
+tasks:
+   shared:
+      command: echo
+      args: ["Shared dependency completed"]
+
+   first-failure:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "process.exit(1)"]
+      dependsOn: [shared]
+
+   second-failure:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "process.exit(1)"]
+      dependsOn: [shared]
+`;
+
+   const firstRun = runCli(config, ['run', '--continue-on-error'], true);
+
+   try {
+      assert.equal(firstRun.status, 1);
+
+      const retryRun = runCliInDirectory(firstRun.directory, [
+         'run',
+         '--only-failed',
+         '--continue-on-error'
+      ]);
+
+      assert.equal(retryRun.status, 1);
+      assert.match(retryRun.stdout, /Starting workflow \(3 tasks\)/);
+      assert.equal(
+         (retryRun.stdout.match(/Shared dependency completed/g) || []).length,
+         1
+      );
+   } finally {
+      fs.rmSync(firstRun.directory, { recursive: true, force: true });
+   }
+});
+
+test('reports removed failed tasks without modifying history', () => {
+   const originalConfig = `
+version: 1
+
+tasks:
+   removed-task:
+      command: trun-nonexistent-command
+`;
+   const firstRun = runCli(originalConfig, ['run'], true);
+
+   try {
+      assert.equal(firstRun.status, 1);
+
+      const historyPath = path.join(
+         firstRun.directory,
+         '.trun',
+         'history.json'
+      );
+      const historyBefore = fs.readFileSync(historyPath, 'utf8');
+
+      fs.writeFileSync(
+         path.join(firstRun.directory, 'trun.yml'),
+         `
+version: 1
+
+tasks:
+   current-task:
+      command: echo
+`
+      );
+
+      const onlyFailedRun = runCliInDirectory(firstRun.directory, [
+         'run',
+         '--only-failed'
+      ]);
+
+      assert.equal(onlyFailedRun.status, 1);
+      assert.match(
+         onlyFailedRun.stderr,
+         /Error: Task "removed-task" not found/
+      );
+      assert.equal(fs.readFileSync(historyPath, 'utf8'), historyBefore);
+   } finally {
+      fs.rmSync(firstRun.directory, { recursive: true, force: true });
+   }
+});
+
+test('reports when there is no previous execution history', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+`;
+
+   const missingHistory = runCli(config, ['run', '--only-failed']);
+
+   assert.equal(missingHistory.status, 1);
+   assert.match(missingHistory.stderr, /No previous execution found in history/);
+
+   const emptyHistory = runCli(config, ['run', '--dry-run'], true);
+
+   try {
+      assert.equal(emptyHistory.status, 0);
+
+      const historyDirectory = path.join(emptyHistory.directory, '.trun');
+      fs.mkdirSync(historyDirectory);
+      fs.writeFileSync(path.join(historyDirectory, 'history.json'), '[]');
+
+      const result = runCliInDirectory(emptyHistory.directory, [
+         'run',
+         '--only-failed'
+      ]);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /No previous execution found in history/);
+   } finally {
+      fs.rmSync(emptyHistory.directory, { recursive: true, force: true });
+   }
+});
+
+test('reports when the latest execution has no failed tasks', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+      args: ["Task completed"]
+`;
+
+   const firstRun = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(firstRun.status, 0);
+
+      const onlyFailedRun = runCliInDirectory(firstRun.directory, [
+         'run',
+         '--only-failed'
+      ]);
+
+      assert.equal(onlyFailedRun.status, 1);
+      assert.match(
+         onlyFailedRun.stderr,
+         /The latest execution has no failed tasks to rerun/
+      );
+      assert.equal(loadExecutionHistory(firstRun.directory).length, 1);
+   } finally {
+      fs.rmSync(firstRun.directory, { recursive: true, force: true });
+   }
+});
+
+test('supports dry runs of failed tasks and dependencies', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+   defaultTimeout: 60000
+
+tasks:
+   setup:
+      command: echo
+      args: ["Setup task completed"]
+
+   broken:
+      command: trun-nonexistent-command
+      dependsOn: [setup]
+`;
+
+   const firstRun = runCli(config, ['run'], true);
+
+   try {
+      assert.equal(firstRun.status, 1);
+
+      const dryRun = runCliInDirectory(firstRun.directory, [
+         'run',
+         '--only-failed',
+         '--dry-run'
+      ]);
+
+      assert.equal(dryRun.status, 0);
+      assert.match(dryRun.stdout, /Execution plan \(2 tasks\)/);
+      assert.match(dryRun.stdout, /setup: echo Setup task completed/);
+      assert.match(dryRun.stdout, /broken: trun-nonexistent-command/);
+      assert.match(dryRun.stdout, /No commands were executed/);
+      assert.equal(loadExecutionHistory(firstRun.directory).length, 1);
+   } finally {
+      fs.rmSync(firstRun.directory, { recursive: true, force: true });
+   }
+});
+
+test('rejects combining --only-failed with a targeted task', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+`;
+
+   const result = runCli(config, ['run', 'task', '--only-failed']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stderr, /Cannot combine --only-failed with a task name/);
 });
 
 test('runs a task with its dependency and excludes unrelated tasks', () => {

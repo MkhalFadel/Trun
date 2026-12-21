@@ -3,10 +3,17 @@ const { validateConfig } = require('../config/configValidator');
 const { runWorkflow } = require('../core/workflowRunner');
 const { createExecutionPlan } = require('../core/workflowPlanner');
 const { selectTaskWithDependencies } = require('../core/dependencyResolver');
-const { saveExecution } = require('../storage/historyStore');
+const {
+   loadExecutionHistory,
+   saveExecution
+} = require('../storage/historyStore');
 
 async function runCommand(taskName, options = {}) {
    try {
+      if (taskName && options.onlyFailed) {
+         throw new Error('Cannot combine --only-failed with a task name.');
+      }
+
       const configPath = findConfigFile();
 
       if (!configPath) {
@@ -16,9 +23,49 @@ async function runCommand(taskName, options = {}) {
       const rawConfig = loadConfigFile(configPath);
       const config = validateConfig(rawConfig);
 
-      const workflowTasks = taskName
-         ? selectTaskWithDependencies(config.tasks, taskName)
-         : config.tasks;
+      let workflowTasks;
+
+      if (options.onlyFailed) {
+         const history = loadExecutionHistory();
+
+         if (history.length === 0) {
+            throw new Error(
+               'No previous execution found in history. Run a workflow before using --only-failed.'
+            );
+         }
+
+         const failedTaskNames = history[history.length - 1].tasks
+            .filter(task => task.status === 'failed')
+            .map(task => task.name);
+
+         if (failedTaskNames.length === 0) {
+            throw new Error('The latest execution has no failed tasks to rerun.');
+         }
+
+         const selectedTaskNames = new Set();
+
+         for (const failedTaskName of failedTaskNames) {
+            const selectedTasks = selectTaskWithDependencies(
+               config.tasks,
+               failedTaskName
+            );
+
+            for (const selectedTaskName of Object.keys(selectedTasks)) {
+               selectedTaskNames.add(selectedTaskName);
+            }
+         }
+
+         workflowTasks = Object.fromEntries(
+            Object.entries(config.tasks).filter(([name]) =>
+               selectedTaskNames.has(name)
+            )
+         );
+      } else {
+         workflowTasks = taskName
+            ? selectTaskWithDependencies(config.tasks, taskName)
+            : config.tasks;
+      }
+
       const taskNames = Object.keys(workflowTasks);
 
       if (taskNames.length === 0) {
