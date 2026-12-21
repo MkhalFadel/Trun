@@ -68,6 +68,25 @@ test('rejects invalid workflow-level retry defaults', () => {
    }
 });
 
+test('rejects unsupported task conditions', () => {
+   const directory = createDirectory();
+
+   writeConfig(directory, `
+   build:
+      command: echo
+      condition: unknown
+`);
+
+   try {
+      const result = runValidate(directory);
+
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /tasks\.build\.condition/);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
 test('accepts valid workflow-level environment variables', () => {
    const directory = createDirectory();
 

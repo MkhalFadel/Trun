@@ -625,6 +625,39 @@ tasks:
    assert.match(result.stdout, /Successful: 2/);
 });
 
+test('runs an always-conditioned task in a targeted workflow after dependency failure', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+
+tasks:
+   setup:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "process.exit(1)"]
+
+   cleanup:
+      command: echo
+      args: ["Cleanup task completed"]
+      dependsOn: [setup]
+      condition: always
+
+   unrelated:
+      command: echo
+      args: ["Unrelated task completed"]
+`;
+
+   const result = runCli(config, ['run', 'cleanup']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stdout, /Starting workflow \(2 tasks\)/);
+   assert.match(result.stdout, /Cleanup task completed/);
+   assert.doesNotMatch(result.stdout, /Unrelated task completed/);
+   assert.match(result.stdout, /Failed: 1/);
+   assert.match(result.stdout, /Successful: 1/);
+});
+
 test('runs a task with multiple levels of dependencies', () => {
    const config = `
 version: 1

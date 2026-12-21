@@ -13,6 +13,7 @@ const taskSchema = z.object({
    command: z.string().min(1),
    args: z.array(z.string()).default([]),
    cwd: z.string().optional(),
+   condition: z.enum(['success', 'failure', 'always']).optional(),
    dependsOn: z.array(z.string()).default([]),
    env: z.record(z.string()).optional(),
    timeout: z.number().int().positive().optional(),

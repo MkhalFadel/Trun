@@ -14,6 +14,7 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    const states = {};
    const results = [];
    const runningTasks = new Map();
+   const completedStates = new Set(['success', 'failed', 'skipped']);
 
    for (const taskName of taskNames) {
       states[taskName] = 'pending';
@@ -72,40 +73,74 @@ async function runWorkflow(tasks, settings = {}, options = {}) {
    }
 
    while (true) {
-      if (!failed || continueOnError) {
-         const readyTasks = taskNames.filter(taskName => {
-            return (
-               states[taskName] === 'pending' &&
-               tasks[taskName].dependsOn.every(
-                  dependency => states[dependency] === 'success'
-               )
+      let stateChanged = false;
+      const readyTasks = [];
+
+      for (const taskName of taskNames) {
+         if (states[taskName] !== 'pending') {
+            continue;
+         }
+
+         const task = tasks[taskName];
+         const dependencyStates = task.dependsOn.map(
+            dependency => states[dependency]
+         );
+
+         if (!dependencyStates.every(state => completedStates.has(state))) {
+            continue;
+         }
+
+         const condition = task.condition ?? 'success';
+         const conditionMatches =
+            condition === 'always' ||
+            (
+               condition === 'failure' &&
+               dependencyStates.some(state => state !== 'success')
+            ) ||
+            (
+               condition === 'success' &&
+               dependencyStates.every(state => state === 'success')
             );
-         });
+         const allowedAfterFailure =
+            condition !== 'success' || !failed || continueOnError;
 
-         for (const taskName of readyTasks) {
-            if (runningTasks.size >= maxParallel) {
-               break;
-            }
-
-            states[taskName] = 'running';
-
-            const promise = executeTask(taskName).then(() => {
-               runningTasks.delete(taskName);
-            });
-
-            runningTasks.set(taskName, promise);
+         if (conditionMatches && allowedAfterFailure) {
+            readyTasks.push(taskName);
+         } else {
+            states[taskName] = 'skipped';
+            stateChanged = true;
          }
       }
 
+      for (const taskName of readyTasks) {
+         if (runningTasks.size >= maxParallel) {
+            break;
+         }
+
+         states[taskName] = 'running';
+         stateChanged = true;
+
+         const promise = executeTask(taskName).then(() => {
+            runningTasks.delete(taskName);
+         });
+
+         runningTasks.set(taskName, promise);
+      }
+
       if (runningTasks.size === 0) {
-         break;
+         if (!stateChanged) {
+            break;
+         }
+
+         continue;
       }
 
       await Promise.race(runningTasks.values());
    }
 
    const skipped = taskNames.filter(
-      taskName => states[taskName] === 'pending'
+      taskName =>
+         states[taskName] === 'pending' || states[taskName] === 'skipped'
    );
 
    for (const taskName of skipped) {
