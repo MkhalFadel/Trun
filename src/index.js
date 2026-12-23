@@ -3,6 +3,7 @@
 const { program } = require('commander');
 const packageJson = require('../package.json');
 const validateCommand = require('./commands/validate');
+const doctorCommand = require('./commands/doctor');
 const graphCommand = require('./commands/graph');
 const initCommand = require('./commands/init');
 const listCommand = require('./commands/list');
@@ -29,6 +30,11 @@ program
    .command('validate')
    .description('Validate the Trun configuration file.')
    .action(validateCommand);
+
+program
+   .command('doctor')
+   .description('Run read-only diagnostics for the current Trun project.')
+   .action(doctorCommand);
 
 program
    .command('graph')

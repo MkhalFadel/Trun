@@ -28,7 +28,7 @@ const configSchema = z.object({
    tasks: z.record(taskSchema).default({})
 }).strict();
 
-function validateConfig(config, configDirectory = process.cwd()) {
+function validateConfigSchema(config) {
    const result = configSchema.safeParse(config);
 
    if (!result.success) {
@@ -40,7 +40,11 @@ function validateConfig(config, configDirectory = process.cwd()) {
       throw new Error(`Invalid configuration:\n${errors.join('\n')}`);
    }
 
-   for (const [taskName, task] of Object.entries(result.data.tasks)) {
+   return result.data;
+}
+
+function validateTaskWorkingDirectories(config, configDirectory = process.cwd()) {
+   for (const [taskName, task] of Object.entries(config.tasks)) {
       if (task.cwd === undefined) {
          continue;
       }
@@ -69,9 +73,18 @@ function validateConfig(config, configDirectory = process.cwd()) {
       }
    }
 
-   return result.data;
+   return true;
+}
+
+function validateConfig(config, configDirectory = process.cwd()) {
+   const validatedConfig = validateConfigSchema(config);
+   validateTaskWorkingDirectories(validatedConfig, configDirectory);
+
+   return validatedConfig;
 }
 
 module.exports = {
-   validateConfig
+   validateConfig,
+   validateConfigSchema,
+   validateTaskWorkingDirectories
 };
