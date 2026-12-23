@@ -3,6 +3,7 @@
 const { program } = require('commander');
 const packageJson = require('../package.json');
 const validateCommand = require('./commands/validate');
+const graphCommand = require('./commands/graph');
 const initCommand = require('./commands/init');
 const listCommand = require('./commands/list');
 const showCommand = require('./commands/show');
@@ -28,6 +29,11 @@ program
    .command('validate')
    .description('Validate the Trun configuration file.')
    .action(validateCommand);
+
+program
+   .command('graph')
+   .description('Display the workflow task dependencies.')
+   .action(graphCommand);
 
 program
    .command('list')
