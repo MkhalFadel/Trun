@@ -8,7 +8,7 @@ const { loadExecutionHistory } = require('../src/storage/historyStore');
 
 const cliPath = path.resolve(__dirname, '../src/index.js');
 
-function runCli(config, args = ['run'], keepDirectory = false) {
+function runCli(config, args = ['run'], keepDirectory = false, environment = process.env) {
    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-test-'));
 
    fs.writeFileSync(
@@ -16,7 +16,7 @@ function runCli(config, args = ['run'], keepDirectory = false) {
       config
    );
 
-   const result = runCliInDirectory(directory, args);
+   const result = runCliInDirectory(directory, args, environment);
 
    if (keepDirectory) {
       result.directory = directory;
@@ -27,9 +27,10 @@ function runCli(config, args = ['run'], keepDirectory = false) {
    return result;
 }
 
-function runCliInDirectory(directory, args = ['run']) {
+function runCliInDirectory(directory, args = ['run'], environment = process.env) {
    return spawnSync(process.execPath, [cliPath, ...args], {
       cwd: directory,
+      env: environment,
       encoding: 'utf8'
    });
 }
@@ -149,6 +150,111 @@ tasks:
       overridden: 'task-value',
       systemPath: process.env.PATH
    });
+});
+
+test('applies env precedence from process through env file, workflow, and task', t => {
+   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-env-file-'));
+   t.after(() => {
+      fs.rmSync(directory, { recursive: true, force: true });
+   });
+
+   const envFilePath = path.join(directory, 'settings.env');
+   const resultPath = path.join(directory, 'observed-env.json');
+   fs.writeFileSync(envFilePath, `
+TRUN_FILE_WINS=file
+TRUN_WORKFLOW_WINS=file
+TRUN_TASK_WINS=file
+TRUN_SECRET_VALUE=env-file-secret
+`);
+
+   const script = `
+      const fs = require('fs');
+      fs.writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({
+         processOnly: process.env.TRUN_PROCESS_ONLY,
+         fileWins: process.env.TRUN_FILE_WINS,
+         workflowWins: process.env.TRUN_WORKFLOW_WINS,
+         taskWins: process.env.TRUN_TASK_WINS
+      }));
+   `;
+   const config = `
+version: 1
+
+env:
+   TRUN_WORKFLOW_WINS: workflow
+   TRUN_TASK_WINS: workflow
+
+tasks:
+   inspect:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", ${JSON.stringify(script)}]
+      env:
+         TRUN_TASK_WINS: task
+`;
+   fs.writeFileSync(path.join(directory, 'trun.yml'), config);
+
+   const environment = {
+      ...process.env,
+      TRUN_PROCESS_ONLY: 'process',
+      TRUN_FILE_WINS: 'process',
+      TRUN_WORKFLOW_WINS: 'process',
+      TRUN_TASK_WINS: 'process'
+   };
+   const result = runCliInDirectory(
+      directory,
+      ['run', '--env-file', 'settings.env'],
+      environment
+   );
+
+   assert.equal(result.status, 0);
+   assert.deepEqual(JSON.parse(fs.readFileSync(resultPath, 'utf8')), {
+      processOnly: 'process',
+      fileWins: 'file',
+      workflowWins: 'workflow',
+      taskWins: 'task'
+   });
+   assert.doesNotMatch(result.stdout, /env-file-secret/);
+});
+
+test('loads env files relative to the current directory and validates them during dry-run', t => {
+   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'trun-env-file-'));
+   t.after(() => {
+      fs.rmSync(directory, { recursive: true, force: true });
+   });
+
+   const markerPath = path.join(directory, 'task-ran');
+   fs.writeFileSync(path.join(directory, 'settings.env'), 'SECRET=dry-run-secret\n');
+   fs.writeFileSync(path.join(directory, 'trun.yml'), `
+version: 1
+
+tasks:
+   task:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", ${JSON.stringify(
+         `require('fs').writeFileSync(${JSON.stringify(markerPath)}, 'ran')`
+      )}]
+`);
+
+   const result = runCliInDirectory(
+      directory,
+      ['run', '--env-file', 'settings.env', '--dry-run']
+   );
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Dry run completed/);
+   assert.doesNotMatch(result.stdout, /dry-run-secret/);
+   assert.equal(fs.existsSync(markerPath), false);
+   assert.equal(fs.existsSync(path.join(directory, '.trun', 'history.json')), false);
+
+   fs.writeFileSync(path.join(directory, 'malformed.env'), 'MALFORMED\n');
+   const invalidDryRun = runCliInDirectory(
+      directory,
+      ['run', '--env-file', 'malformed.env', '--dry-run']
+   );
+
+   assert.equal(invalidDryRun.status, 1);
+   assert.match(invalidDryRun.stderr, /malformed\.env:1: Expected KEY=VALUE/);
+   assert.equal(fs.existsSync(markerPath), false);
+   assert.equal(fs.existsSync(path.join(directory, '.trun', 'history.json')), false);
 });
 
 test('overrides configured concurrency during normal execution', () => {

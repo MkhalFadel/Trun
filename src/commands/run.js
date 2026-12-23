@@ -1,6 +1,7 @@
 const path = require('path');
 const { findConfigFile, loadConfigFile } = require('../config/configLoader');
 const { validateConfig } = require('../config/configValidator');
+const { loadEnvFile } = require('../config/envFileLoader');
 const { runWorkflow } = require('../core/workflowRunner');
 const { createExecutionPlan } = require('../core/workflowPlanner');
 const { selectTaskWithDependencies } = require('../core/dependencyResolver');
@@ -32,6 +33,12 @@ async function runCommand(taskName, options = {}) {
       const rawConfig = loadConfigFile(configPath);
       const configDirectory = path.dirname(configPath);
       const config = validateConfig(rawConfig, configDirectory);
+      const envFileVariables = options.envFile === undefined
+         ? undefined
+         : loadEnvFile(options.envFile);
+      const workflowEnv = envFileVariables === undefined
+         ? config.env
+         : { ...envFileVariables, ...config.env };
       const maxParallel = options.maxParallel ?? config.settings.maxParallel;
 
       let workflowTasks;
@@ -146,7 +153,7 @@ async function runCommand(taskName, options = {}) {
          continueOnError: options.continueOnError,
          timeout: options.timeout,
          maxParallel,
-         env: config.env,
+         env: workflowEnv,
          configDirectory
       });
 
