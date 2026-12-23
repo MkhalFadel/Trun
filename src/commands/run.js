@@ -15,6 +15,14 @@ async function runCommand(taskName, options = {}) {
          throw new Error('Cannot combine --only-failed with a task name.');
       }
 
+      if (options.tag !== undefined && taskName) {
+         throw new Error('Cannot combine --tag with a task name.');
+      }
+
+      if (options.tag !== undefined && options.onlyFailed) {
+         throw new Error('Cannot combine --tag with --only-failed.');
+      }
+
       const configPath = findConfigFile();
 
       if (!configPath) {
@@ -51,6 +59,33 @@ async function runCommand(taskName, options = {}) {
             const selectedTasks = selectTaskWithDependencies(
                config.tasks,
                failedTaskName
+            );
+
+            for (const selectedTaskName of Object.keys(selectedTasks)) {
+               selectedTaskNames.add(selectedTaskName);
+            }
+         }
+
+         workflowTasks = Object.fromEntries(
+            Object.entries(config.tasks).filter(([name]) =>
+               selectedTaskNames.has(name)
+            )
+         );
+      } else if (options.tag !== undefined) {
+         const taggedTaskNames = Object.entries(config.tasks)
+            .filter(([, task]) => task.tags.includes(options.tag))
+            .map(([name]) => name);
+
+         if (taggedTaskNames.length === 0) {
+            throw new Error(`No tasks found with tag "${options.tag}".`);
+         }
+
+         const selectedTaskNames = new Set();
+
+         for (const taggedTaskName of taggedTaskNames) {
+            const selectedTasks = selectTaskWithDependencies(
+               config.tasks,
+               taggedTaskName
             );
 
             for (const selectedTaskName of Object.keys(selectedTasks)) {

@@ -87,6 +87,46 @@ test('rejects unsupported task conditions', () => {
    }
 });
 
+test('accepts task tags', () => {
+   const directory = createDirectory();
+
+   writeConfig(directory, `
+   task:
+      command: echo
+      tags: [release, ci]
+`);
+
+   try {
+      const result = runValidate(directory);
+
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Configuration is valid/);
+   } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+   }
+});
+
+test('rejects invalid task tags', () => {
+   for (const tags of ['release', '[release, 42]', '[""]']) {
+      const directory = createDirectory();
+
+      writeConfig(directory, `
+   task:
+      command: echo
+      tags: ${tags}
+`);
+
+      try {
+         const result = runValidate(directory);
+
+         assert.equal(result.status, 1, `expected tags ${tags} to be rejected`);
+         assert.match(result.stderr, /tasks\.task\.tags/);
+      } finally {
+         fs.rmSync(directory, { recursive: true, force: true });
+      }
+   }
+});
+
 test('accepts valid workflow-level environment variables', () => {
    const directory = createDirectory();
 

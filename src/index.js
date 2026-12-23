@@ -60,6 +60,7 @@ program
    .description('Run all configured tasks or a task with its dependencies.')
    .option('--dry-run', 'Display the execution plan without running tasks.')
    .option('--only-failed', 'Run failed tasks from the latest execution.')
+   .option('--tag <tag>', 'Run tasks with the specified tag and their dependencies.')
    .option('--verbose', 'Display detailed task execution information.')
    .option('--continue-on-error', 'Continue independent tasks after a failure.')
    .option('--max-parallel <number>', 'Set the maximum number of parallel tasks.', value => {

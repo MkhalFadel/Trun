@@ -625,6 +625,180 @@ tasks:
    assert.match(result.stdout, /Successful: 2/);
 });
 
+test('runs all tasks with an exact tag and deduplicates recursive dependencies', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+
+tasks:
+   base:
+      command: echo
+      args: ["Base task completed"]
+
+   shared:
+      command: echo
+      args: ["Shared task completed"]
+      dependsOn: [base]
+
+   web:
+      command: echo
+      args: ["Web task completed"]
+      dependsOn: [shared]
+      tags: [release]
+
+   api:
+      command: echo
+      args: ["API task completed"]
+      dependsOn: [shared]
+      tags: [release]
+
+   other:
+      command: echo
+      args: ["Other task completed"]
+      tags: [Release]
+`;
+
+   const result = runCli(config, ['run', '--tag', 'release']);
+
+   assert.equal(result.status, 0);
+   assert.match(result.stdout, /Starting workflow \(4 tasks\)/);
+   assert.match(result.stdout, /Base task completed/);
+   assert.equal(
+      (result.stdout.match(/Shared task completed/g) || []).length,
+      1
+   );
+   assert.match(result.stdout, /Web task completed/);
+   assert.match(result.stdout, /API task completed/);
+   assert.doesNotMatch(result.stdout, /Other task completed/);
+});
+
+test('reports when no tasks match a tag', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+      tags: [release]
+`;
+
+   const result = runCli(config, ['run', '--tag', 'missing']);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stderr, /No tasks found with tag "missing"/);
+});
+
+test('rejects combining --tag with a task name or --only-failed', () => {
+   const config = `
+version: 1
+
+tasks:
+   task:
+      command: echo
+      tags: [release]
+`;
+
+   const withTaskName = runCli(config, ['run', 'task', '--tag', 'release']);
+   assert.equal(withTaskName.status, 1);
+   assert.match(withTaskName.stderr, /Cannot combine --tag with a task name/);
+
+   const withOnlyFailed = runCli(config, ['run', '--tag', 'release', '--only-failed']);
+   assert.equal(withOnlyFailed.status, 1);
+   assert.match(withOnlyFailed.stderr, /Cannot combine --tag with --only-failed/);
+});
+
+test('uses tag-selected tasks and max-parallel override in a dry run', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+
+tasks:
+   first:
+      command: echo
+      args: ["First tagged task"]
+      tags: [release]
+
+   second:
+      command: echo
+      args: ["Second tagged task"]
+      tags: [release]
+
+   third:
+      command: echo
+      args: ["Third tagged task"]
+      tags: [release]
+
+   unrelated:
+      command: echo
+      args: ["Unrelated task"]
+`;
+
+   const result = runCli(
+      config,
+      ['run', '--tag', 'release', '--dry-run', '--max-parallel', '3'],
+      true
+   );
+
+   try {
+      assert.equal(result.status, 0);
+      assert.match(result.stdout, /Execution plan \(3 tasks\)/);
+      assert.equal((result.stdout.match(/Group \d+:/g) || []).length, 1);
+      assert.match(result.stdout, /first: echo First tagged task/);
+      assert.match(result.stdout, /second: echo Second tagged task/);
+      assert.match(result.stdout, /third: echo Third tagged task/);
+      assert.doesNotMatch(result.stdout, /Unrelated task/);
+      assert.equal(
+         fs.existsSync(path.join(result.directory, '.trun', 'history.json')),
+         false
+      );
+   } finally {
+      fs.rmSync(result.directory, { recursive: true, force: true });
+   }
+});
+
+test('preserves verbose and continue-on-error behavior for tagged tasks', () => {
+   const config = `
+version: 1
+
+settings:
+   maxParallel: 1
+
+tasks:
+   failing:
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "process.exit(1)"]
+      tags: [release]
+
+   succeeding:
+      command: echo
+      args: ["Tagged task completed"]
+      tags: [release]
+
+   unrelated:
+      command: echo
+      args: ["Unrelated task completed"]
+`;
+
+   const result = runCli(config, [
+      'run',
+      '--tag',
+      'release',
+      '--continue-on-error',
+      '--verbose',
+      '--timeout',
+      '10000'
+   ]);
+
+   assert.equal(result.status, 1);
+   assert.match(result.stdout, /\[failing\] Starting task/);
+   assert.match(result.stdout, /Tagged task completed/);
+   assert.doesNotMatch(result.stdout, /Unrelated task completed/);
+});
+
 test('runs an always-conditioned task in a targeted workflow after dependency failure', () => {
    const config = `
 version: 1

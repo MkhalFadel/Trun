@@ -15,6 +15,7 @@ const taskSchema = z.object({
    cwd: z.string().optional(),
    condition: z.enum(['success', 'failure', 'always']).optional(),
    dependsOn: z.array(z.string()).default([]),
+   tags: z.array(z.string().min(1)).default([]),
    env: z.record(z.string()).optional(),
    timeout: z.number().int().positive().optional(),
    retries: z.number().int().nonnegative().optional()
