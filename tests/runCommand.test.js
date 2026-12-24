@@ -28,7 +28,7 @@ function runCli(config, args = ['run'], keepDirectory = false, environment = pro
 }
 
 function runCliInDirectory(directory, args = ['run'], environment = process.env) {
-   return spawnSync(process.execPath, [cliPath, ...args], {
+   return spawnSync(process.execPath, ['--', cliPath, ...args], {
       cwd: directory,
       env: environment,
       encoding: 'utf8'
