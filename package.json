@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "description": "A developer-focused workflow automation CLI.",
   "main": "src/index.js",
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "node --test"
   },
