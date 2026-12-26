@@ -95,12 +95,12 @@ settings:
 
 tasks:
    first:
-      command: echo
-      args: ["First task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "First task completed"]
 
    second:
-      command: echo
-      args: ["Second task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Second task completed"]
       dependsOn: [first]
 `;
 
@@ -329,8 +329,8 @@ settings:
 
 tasks:
    build:
-      command: echo
-      args: ["Build task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Build task completed"]
 `;
 
    const result = runCli(config);
@@ -351,8 +351,8 @@ settings:
 
 tasks:
    build:
-      command: echo
-      args: ["Build task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Build task completed"]
       cwd: .
 `;
 
@@ -360,7 +360,9 @@ tasks:
 
    assert.equal(result.status, 0);
    assert.match(result.stdout, /\[build\] Starting task/);
-   assert.match(result.stdout, /\[build\] Command: echo Build task completed/);
+   assert.ok(result.stdout.includes(
+      `[build] Command: ${process.execPath} -e console.log(process.argv[1] || '') Build task completed`
+   ));
    assert.match(result.stdout, /\[build\] Working directory:/);
    assert.match(result.stdout, /\[build\] Attempt 1 of 1/);
    assert.match(result.stdout, /\[build\] Result: succeeded\. Exit code: 0\. Duration:/);
@@ -440,8 +442,8 @@ settings:
 
 tasks:
    setup:
-      command: echo
-      args: ["Setup task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Setup task completed"]
 
    flaky:
       command: ${JSON.stringify(process.execPath)}
@@ -494,8 +496,8 @@ settings:
 
 tasks:
    shared:
-      command: echo
-      args: ["Shared dependency completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Shared dependency completed"]
 
    first-failure:
       command: ${JSON.stringify(process.execPath)}
@@ -618,8 +620,8 @@ version: 1
 
 tasks:
    task:
-      command: echo
-      args: ["Task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Task completed"]
 `;
 
    const firstRun = runCli(config, ['run'], true);
@@ -653,8 +655,8 @@ settings:
 
 tasks:
    setup:
-      command: echo
-      args: ["Setup task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Setup task completed"]
 
    broken:
       command: trun-nonexistent-command
@@ -674,7 +676,9 @@ tasks:
 
       assert.equal(dryRun.status, 0);
       assert.match(dryRun.stdout, /Execution plan \(2 tasks\)/);
-      assert.match(dryRun.stdout, /setup: echo Setup task completed/);
+      assert.ok(dryRun.stdout.includes(
+         `setup: ${process.execPath} -e console.log(process.argv[1] || '') Setup task completed`
+      ));
       assert.match(dryRun.stdout, /broken: trun-nonexistent-command/);
       assert.match(dryRun.stdout, /No commands were executed/);
       assert.equal(loadExecutionHistory(firstRun.directory).length, 1);
@@ -708,12 +712,12 @@ settings:
 
 tasks:
    setup:
-      command: echo
-      args: ["Setup task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Setup task completed"]
 
    build:
-      command: echo
-      args: ["Build task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Build task completed"]
       dependsOn: [setup]
 
    lint:
@@ -740,23 +744,23 @@ settings:
 
 tasks:
    base:
-      command: echo
-      args: ["Base task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Base task completed"]
 
    shared:
-      command: echo
-      args: ["Shared task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Shared task completed"]
       dependsOn: [base]
 
    web:
-      command: echo
-      args: ["Web task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Web task completed"]
       dependsOn: [shared]
       tags: [release]
 
    api:
-      command: echo
-      args: ["API task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "API task completed"]
       dependsOn: [shared]
       tags: [release]
 
@@ -880,8 +884,8 @@ tasks:
       tags: [release]
 
    succeeding:
-      command: echo
-      args: ["Tagged task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Tagged task completed"]
       tags: [release]
 
    unrelated:
@@ -918,8 +922,8 @@ tasks:
       args: ["-e", "process.exit(1)"]
 
    cleanup:
-      command: echo
-      args: ["Cleanup task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Cleanup task completed"]
       dependsOn: [setup]
       condition: always
 
@@ -948,17 +952,17 @@ settings:
 
 tasks:
    install:
-      command: echo
-      args: ["Install task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Install task completed"]
 
    build:
-      command: echo
-      args: ["Build task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Build task completed"]
       dependsOn: [install]
 
    test:
-      command: echo
-      args: ["Test task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Test task completed"]
       dependsOn: [build]
 `;
 
@@ -1024,8 +1028,8 @@ settings:
 
 tasks:
    first:
-      command: echo
-      args: ["First task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "First task completed"]
 
    second:
       command: trun-nonexistent-command
@@ -1060,8 +1064,8 @@ tasks:
       command: trun-nonexistent-command
 
    independent:
-      command: echo
-      args: ["Independent task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Independent task completed"]
 
    dependent:
       command: echo
@@ -1178,8 +1182,8 @@ settings:
 
 tasks:
    first:
-      command: echo
-      args: ["First task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "First task completed"]
 `;
 
    const result = runCli(config, ['run'], true);
@@ -1215,8 +1219,8 @@ settings:
 
 tasks:
    first:
-      command: echo
-      args: ["First task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "First task completed"]
 
    second:
       command: trun-nonexistent-command
@@ -1291,12 +1295,12 @@ settings:
 
 tasks:
    setup:
-      command: echo
-      args: ["Setup task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Setup task completed"]
 
    build:
-      command: echo
-      args: ["Build task completed"]
+      command: ${JSON.stringify(process.execPath)}
+      args: ["-e", "console.log(process.argv[1] || '')", "Build task completed"]
       dependsOn: [setup]
 
    lint:
