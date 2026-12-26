@@ -1,7 +1,15 @@
 {
   "name": "@mkhalfadel/trun",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A developer-focused workflow automation CLI.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MkhalFadel/trun"
+  },
+  "homepage": "https://github.com/MkhalFadel/trun#readme",
+  "bugs": {
+    "url": "https://github.com/MkhalFadel/trun/issues"
+  },
   "main": "src/index.js",
   "files": [
     "src/",
@@ -12,7 +20,7 @@
     "test": "node --test"
   },
   "keywords": [],
-  "author": "",
+  "author": "Fadel Mkahal",
   "license": "MIT",
   "type": "commonjs",
   "engines": {
