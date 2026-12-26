@@ -13,7 +13,7 @@ const signalBootstrap = `
       process.disconnect();
 
       if (signal === 'SIGINT' || signal === 'SIGTERM') {
-         process.emit(signal);
+         process.emit(signal, signal);
       }
    });
 
