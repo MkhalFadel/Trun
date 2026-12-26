@@ -738,5 +738,8 @@ test('resolves task cwd relative to the config directory', async t => {
    });
 
    assert.equal(result.success, true);
-   assert.equal(result.results[0].stdout, workingDirectory);
+   assert.equal(
+      fs.realpathSync(result.results[0].stdout),
+      fs.realpathSync(workingDirectory)
+   );
 });

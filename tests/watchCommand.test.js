@@ -7,6 +7,18 @@ const { spawn } = require('child_process');
 const { shouldIgnoreWatchPath } = require('../src/commands/run');
 
 const cliPath = path.resolve(__dirname, '../src/index.js');
+const useIpcSignal = process.platform === 'win32';
+const signalBootstrap = `
+   process.once('message', signal => {
+      process.disconnect();
+
+      if (signal === 'SIGINT' || signal === 'SIGTERM') {
+         process.emit(signal);
+      }
+   });
+
+   require(process.argv[1]);
+`;
 
 function createDirectory(t, name = 'trun-watch-') {
    const directory = fs.mkdtempSync(path.join(os.tmpdir(), name));
@@ -33,12 +45,15 @@ tasks:
 }
 
 function startWatch(t, directory, args = []) {
+   const childArgs = useIpcSignal
+      ? ['-e', signalBootstrap, cliPath, 'run', '--watch', ...args]
+      : ['--', cliPath, 'run', '--watch', ...args];
    const child = spawn(
       process.execPath,
-      ['--', cliPath, 'run', '--watch', ...args],
+      childArgs,
       {
          cwd: directory,
-         stdio: ['ignore', 'pipe', 'pipe']
+         stdio: ['ignore', 'pipe', 'pipe', ...(useIpcSignal ? ['ipc'] : [])]
       }
    );
    let stdout = '';
@@ -99,8 +114,24 @@ function startWatch(t, directory, args = []) {
    }
 
    async function stop(signal = 'SIGINT') {
+      function forceKill() {
+         if (child.exitCode === null && child.signalCode === null) {
+            child.kill('SIGKILL');
+         }
+      }
+
       if (child.exitCode === null && child.signalCode === null) {
-         child.kill(signal);
+         if (useIpcSignal && child.connected) {
+            child.send(signal, error => {
+               if (error) {
+                  forceKill();
+               }
+            });
+         } else if (useIpcSignal) {
+            forceKill();
+         } else {
+            child.kill(signal);
+         }
       }
 
       let timeoutId;
@@ -110,9 +141,15 @@ function startWatch(t, directory, args = []) {
          }, 10000);
       });
 
-      return Promise.race([closed, timeout]).finally(() => {
+      try {
+         return await Promise.race([closed, timeout]);
+      } catch (error) {
+         forceKill();
+         await closed;
+         throw error;
+      } finally {
          clearTimeout(timeoutId);
-      });
+      }
    }
 
    t.after(async () => {
